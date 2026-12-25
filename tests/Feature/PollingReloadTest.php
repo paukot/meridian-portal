@@ -40,5 +40,6 @@ it('skips the page queries when only the notifications are polled', function (st
     'new quote' => ['/quotes/create?vendor_id={vendor}', 'products'],
     'quote' => ['/quotes/{quote}', 'audit_logs'],
     'quote editor' => ['/quotes/{quote}/edit', 'products'],
+    'checkout' => ['/checkout?vendor_id={vendor}', 'products'],
     'audit log' => ['/admin/audit-logs', 'audit_logs', 'admin'],
 ]);
