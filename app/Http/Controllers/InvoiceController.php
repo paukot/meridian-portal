@@ -47,31 +47,39 @@ class InvoiceController extends Controller
     {
         Gate::authorize('view', $invoice);
 
-        $invoice->load(['company', 'vendor', 'order.placedBy']);
-
         return Inertia::render('Invoices/Show', [
-            'invoice' => [
-                ...$invoice->only([
-                    'id', 'invoice_number', 'status', 'currency', 'tax_rate_bps', 'subtotal_cents', 'tax_cents',
-                    'total_cents', 'void_reason',
-                ]),
-                'has_pdf' => $invoice->pdf_path !== null,
-                'company' => $invoice->company->only(['id', 'name', 'tax_id']),
-                'vendor' => $invoice->vendor->only(['id', 'name', 'tax_id']),
-                'order' => [
-                    ...$invoice->order->only(['id', 'number', 'status']),
-                    'placed_by' => $invoice->order->placedBy->name,
-                ],
-                'issued_at' => $invoice->issued_at?->toIso8601String(),
-                'due_at' => $invoice->due_at?->toIso8601String(),
-                'paid_at' => $invoice->paid_at?->toIso8601String(),
-                'voided_at' => $invoice->voided_at?->toIso8601String(),
-            ],
-            'can' => [
+            'invoice' => fn (): array => $this->invoiceDetails($invoice),
+            'can' => fn (): array => [
                 'markPaid' => $invoice->status->canTransitionTo(InvoiceStatus::Paid) && $user->can('markPaid', $invoice),
                 'void' => $invoice->status->canTransitionTo(InvoiceStatus::Void) && $user->can('void', $invoice),
             ],
-            'timeline' => $invoice->timeline(),
+            'timeline' => fn (): array => $invoice->timeline(),
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function invoiceDetails(Invoice $invoice): array
+    {
+        $invoice->loadMissing(['company', 'vendor', 'order.placedBy']);
+
+        return [
+            ...$invoice->only([
+                'id', 'invoice_number', 'status', 'currency', 'tax_rate_bps', 'subtotal_cents', 'tax_cents',
+                'total_cents', 'void_reason',
+            ]),
+            'has_pdf' => $invoice->pdf_path !== null,
+            'company' => $invoice->company->only(['id', 'name', 'tax_id']),
+            'vendor' => $invoice->vendor->only(['id', 'name', 'tax_id']),
+            'order' => [
+                ...$invoice->order->only(['id', 'number', 'status']),
+                'placed_by' => $invoice->order->placedBy->name,
+            ],
+            'issued_at' => $invoice->issued_at?->toIso8601String(),
+            'due_at' => $invoice->due_at?->toIso8601String(),
+            'paid_at' => $invoice->paid_at?->toIso8601String(),
+            'voided_at' => $invoice->voided_at?->toIso8601String(),
+        ];
     }
 }

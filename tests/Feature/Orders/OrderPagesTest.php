@@ -150,3 +150,18 @@ it('lists products with at most 10 available units as low on stock', function ()
     expect(array_column($this->actingAs($this->manager)->get('/dashboard')->inertiaProps('lowStock'), 'available', 'sku'))
         ->toBe(['B-TEN' => 10, 'D-HELD' => 7]);
 });
+
+it('skips the queries of props a partial reload did not ask for', function (string $prop, string $skippedTable): void {
+    $order = $this->ownOrders->create();
+
+    $this->actingAs($this->buyer)->get("/orders/{$order->id}")->assertInertia(function (AssertableInertia $page) use ($prop, $skippedTable): void {
+        DB::enableQueryLog();
+
+        $page->reloadOnly($prop, fn (AssertableInertia $reload) => $reload->has($prop));
+
+        expect(implode(' ', array_column(DB::getQueryLog(), 'query')))->not->toContain("from \"{$skippedTable}\"");
+    });
+})->with([
+    'the timeline alone' => ['timeline', 'shipments'],
+    'the order alone' => ['order', 'audit_logs'],
+]);
