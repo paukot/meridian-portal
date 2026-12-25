@@ -50,7 +50,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 ], $exception->status());
             }
 
-            return back(303)->with('error', $exception->getMessage());
+            return back(303)->with(['error' => $exception->getMessage(), 'error_details' => $exception->details()]);
         });
 
         // Inertia cannot render a bare 429, so send the user back to the form with a message.

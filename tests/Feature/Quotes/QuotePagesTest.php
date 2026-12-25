@@ -85,7 +85,7 @@ it('offers each role the steps the status allows', function (string $state, stri
     ['submitted', 'buyer', []],
     ['submitted', 'manager', ['approve', 'reject']],
     ['approved', 'manager', []],
-    ['approved', 'buyer', []],
+    ['approved', 'buyer', ['convert']],
 ]);
 
 it('warns the vendor when a quote goes over the credit limit', function (int $exposure, bool $isOverLimit): void {

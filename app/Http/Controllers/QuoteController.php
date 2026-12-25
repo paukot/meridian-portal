@@ -7,19 +7,16 @@ namespace App\Http\Controllers;
 use App\Actions\Quotes\CreateDraftQuoteAction;
 use App\Actions\Quotes\DeleteDraftQuoteAction;
 use App\Actions\Quotes\UpdateDraftQuoteAction;
-use App\Data\ResolvedPriceData;
 use App\Enums\QuoteStatus;
 use App\Http\Requests\Quotes\IndexQuotesRequest;
 use App\Http\Requests\Quotes\SaveQuoteRequest;
-use App\Models\AuditLog;
 use App\Models\Company;
-use App\Models\Product;
 use App\Models\Quote;
 use App\Models\QuoteItem;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Services\BuyerCatalog;
 use App\Services\CreditExposureCalculator;
-use App\Services\PricingResolver;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -63,22 +60,18 @@ class QuoteController extends Controller
         ]);
     }
 
-    public function create(Request $request, #[CurrentUser] User $user, PricingResolver $pricingResolver): Response
+    public function create(Request $request, #[CurrentUser] User $user, BuyerCatalog $catalog): Response
     {
         Gate::authorize('create', Quote::class);
 
         $company = $this->company($user);
-        $vendors = Vendor::query()
-            ->where('is_active', true)
-            ->where('currency', $company->currency)
-            ->orderBy('name')
-            ->get();
+        $vendors = $catalog->vendors($company);
         $vendor = $vendors->firstWhere('id', $request->integer('vendor_id'));
 
         return Inertia::render('Quotes/Create', [
             'vendors' => $vendors->map(fn (Vendor $vendor): array => $vendor->only(['id', 'name'])),
             'vendor' => $vendor === null ? null : $this->vendorTerms($vendor),
-            'products' => $vendor === null ? [] : $this->productOptions($company, $vendor, $pricingResolver),
+            'products' => $vendor === null ? [] : $catalog->products($company, $vendor),
         ]);
     }
 
@@ -93,7 +86,7 @@ class QuoteController extends Controller
     {
         Gate::authorize('view', $quote);
 
-        $quote->load(['items', 'company', 'vendor', 'creator', 'reviewer', 'auditLogs.actor']);
+        $quote->load(['items', 'company', 'vendor', 'creator', 'reviewer', 'order']);
         $isDraft = $quote->status === QuoteStatus::Draft;
 
         return Inertia::render('Quotes/Show', [
@@ -110,6 +103,7 @@ class QuoteController extends Controller
                 'submitted_at' => $quote->submitted_at?->toIso8601String(),
                 'reviewed_at' => $quote->reviewed_at?->toIso8601String(),
                 'expires_at' => $quote->expires_at?->toIso8601String(),
+                'order' => $quote->order?->only(['id', 'number']),
                 'items' => $quote->items->sortBy('id')->values()->map(fn (QuoteItem $item): array => $item->only([
                     'id', 'sku_snapshot', 'name_snapshot', 'quantity', 'unit_price_cents', 'pricing_source', 'line_total_cents',
                 ])),
@@ -121,16 +115,15 @@ class QuoteController extends Controller
                 'submit' => $isDraft && $quote->items->isNotEmpty() && $user->can('submit', $quote),
                 'approve' => $quote->status->canTransitionTo(QuoteStatus::Approved) && $user->can('approve', $quote),
                 'reject' => $quote->status->canTransitionTo(QuoteStatus::Rejected) && $user->can('reject', $quote),
+                'convert' => $quote->status->canTransitionTo(QuoteStatus::Converted)
+                    && $quote->expires_at?->isFuture() === true
+                    && $user->can('convert', $quote),
             ],
-            'timeline' => $quote->auditLogs->sortBy('id')->values()->map(fn (AuditLog $log): array => [
-                ...$log->only(['id', 'event']),
-                'actor' => $log->actor?->name,
-                'created_at' => $log->created_at?->toIso8601String(),
-            ]),
+            'timeline' => $quote->timeline(),
         ]);
     }
 
-    public function edit(Quote $quote, PricingResolver $pricingResolver): Response|RedirectResponse
+    public function edit(Quote $quote, BuyerCatalog $catalog): Response|RedirectResponse
     {
         Gate::authorize('update', $quote);
 
@@ -145,7 +138,7 @@ class QuoteController extends Controller
                     ->map(fn (QuoteItem $item): array => $item->only(['product_id', 'sku_snapshot', 'name_snapshot', 'quantity'])),
             ],
             'vendor' => $this->vendorTerms($quote->vendor),
-            'products' => $this->productOptions($quote->company, $quote->vendor, $pricingResolver),
+            'products' => $catalog->products($quote->company, $quote->vendor),
         ]);
     }
 
@@ -192,36 +185,6 @@ class QuoteController extends Controller
     private function vendorTerms(Vendor $vendor): array
     {
         return $vendor->only(['id', 'name', 'currency', 'default_tax_rate_bps']);
-    }
-
-    /**
-     * What the company can order from the vendor, with its own price at every quantity.
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function productOptions(Company $company, Vendor $vendor, PricingResolver $pricingResolver): array
-    {
-        $products = Product::query()
-            ->select('products.*')
-            ->withHeldQuantity()
-            ->inCatalogOf($company)
-            ->forVendor($vendor->id)
-            ->orderBy('sku')
-            ->get()
-            ->toBase();
-        $priceBreaks = $pricingResolver->priceBreaks($company, $products);
-
-        $options = $products->map(fn (Product $product): array => [
-            ...$product->only(['id', 'sku', 'name']),
-            'available' => max(0, $product->stock_on_hand - ($product->held_quantity ?? 0)),
-            'prices' => array_map(
-                fn (int $minQuantity, ResolvedPriceData $price): array => $price->toPriceBreak($minQuantity),
-                array_keys($priceBreaks[$product->id]),
-                $priceBreaks[$product->id],
-            ),
-        ]);
-
-        return array_values($options->all());
     }
 
     private function company(User $user): Company
