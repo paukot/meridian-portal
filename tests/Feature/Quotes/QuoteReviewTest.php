@@ -7,6 +7,7 @@ use App\Enums\QuoteStatus;
 use App\Models\AuditLog;
 use App\Models\Company;
 use App\Models\Order;
+use App\Models\Product;
 use App\Models\Quote;
 use App\Models\QuoteItem;
 use App\Models\User;
@@ -65,6 +66,25 @@ it('sends a quote to the vendor when it cannot be approved automatically', funct
     'one cent over the limit' => [['credit_limit_cents' => 20_000], 7_701],
     'the company did not opt in' => [['auto_approve_within_credit' => false], 1],
     'not opted in, unlimited credit' => [['auto_approve_within_credit' => false, 'credit_limit_cents' => 0], 1],
+]);
+
+it('leaves a draft with outdated prices to the vendor, keeping what it recorded', function (Closure $change): void {
+    $quote = ($this->quote)();
+    $snapshot = $quote->draftSnapshot();
+    $change->call($this, $quote->items()->sole()->product);
+
+    $this->actingAs($this->buyer)->post("/quotes/{$quote->id}/submit")->assertSessionHas('success');
+
+    expect($quote->refresh()->status)->toBe(QuoteStatus::Submitted)
+        ->and($quote->auto_approved)->toBeFalse()
+        ->and($quote->draftSnapshot())->toBe($snapshot);
+})->with([
+    'the price went up' => [fn (Product $product) => $product->update(['base_price_cents' => 10_001])],
+    'the price went down' => [fn (Product $product) => $product->update(['base_price_cents' => 9_999])],
+    'the VAT rate changed' => [function (): void {
+        $this->vendor->update(['default_tax_rate_bps' => 800]);
+    }],
+    'the product was deactivated' => [fn (Product $product) => $product->update(['is_active' => false])],
 ]);
 
 it('counts approved quotes that can still become orders', function (string $state, array $attributes, QuoteStatus $expected): void {

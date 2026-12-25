@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-25
 - **Supersedes:** None
-- **Amended:** 2026-12-25 — one currency per company; auto-approval counts outstanding approved quotes; `orders` and `invoices` added to the lock order; direct orders also count auto-approved quotes.
+- **Amended:** 2026-12-25 — one currency per company; auto-approval counts outstanding approved quotes; `orders` and `invoices` added to the lock order; direct orders also count auto-approved quotes; auto-approval requires current prices.
 
 ## Context
 
@@ -37,9 +37,9 @@ Because `confirmed`, `partially_fulfilled`, and `fulfilled` orders always have a
 ### 3. Enforcement Points
 1. **Quote Submission (`SubmitQuoteAction`):**
    - Acquires a `FOR UPDATE` lock on `companies` row (when `credit_limit_cents > 0` and `auto_approve_within_credit === true`) to prevent concurrent submissions from racing past the limit.
-   - If `company.auto_approve_within_credit === true` AND (`credit_limit_cents === 0` OR `credit_exposure_cents + outstanding_approved_quotes_cents + quote.total_cents <= credit_limit_cents`, where `outstanding_approved_quotes_cents` sums the company's other approved, unexpired quotes):
+   - If `company.auto_approve_within_credit === true` AND (`credit_limit_cents === 0` OR `credit_exposure_cents + outstanding_approved_quotes_cents + quote.total_cents <= credit_limit_cents`, where `outstanding_approved_quotes_cents` sums the company's other approved, unexpired quotes), and re-pricing the draft's quantities with `LinePricer` gives the same unit prices and tax (ADR-002):
      - Transitions `draft` → `submitted` → `approved` atomically (`auto_approved = true`, `reviewed_by = NULL`, `expires_at = now()->addDays(7)`), recording both audit trail events.
-   - Otherwise: transitions `draft` → `submitted` for `vendor_manager` manual review.
+   - Otherwise, including when a price or the VAT rate changed or a product is unavailable: transitions `draft` → `submitted` for `vendor_manager` manual review, with the quoted snapshot unchanged.
 2. **Vendor Quote Review UI (`Quotes/Show`):**
    - Displays the buyer company's live `credit_exposure_cents`, `credit_limit_cents`, and projected post-order exposure.
    - Displays a prominent **Over Credit Limit** warning badge if `credit_limit_cents > 0 && credit_exposure_cents + quote.total_cents > credit_limit_cents`. A Vendor Manager may still consciously approve (credit exception) or reject with a reason.
@@ -64,4 +64,4 @@ Because `confirmed`, `partially_fulfilled`, and `fulfilled` orders always have a
 
 - PostgreSQL `CHECK (credit_limit_cents >= 0)` on `companies`.
 - Pest unit tests verify `CreditExposureCalculator` excludes `paid`, `void`, `cancelled`, and `expired` records and never double-counts confirmed orders + their invoices.
-- Pest feature tests verify: opt-in auto-approval within limit, a second quote sent to manual review when earlier approved quotes already use the limit, currency mismatch rejection, manual review when over limit or opt-in disabled, `422 CreditLimitExceededException` on over-limit direct orders, auto-approved quotes counting against direct orders while vendor-approved ones do not, and successful conversion of vendor-approved over-limit quotes.
+- Pest feature tests verify: opt-in auto-approval within limit, a second quote sent to manual review when earlier approved quotes already use the limit, currency mismatch rejection, manual review of drafts with outdated prices or unavailable products, manual review when over limit or opt-in disabled, `422 CreditLimitExceededException` on over-limit direct orders, auto-approved quotes counting against direct orders while vendor-approved ones do not, and successful conversion of vendor-approved over-limit quotes.
