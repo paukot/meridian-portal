@@ -85,6 +85,7 @@ class BulkImportController extends Controller
                     'id', 'row_number', 'raw_sku', 'raw_quantity', 'raw_notes', 'status', 'error_message',
                 ])),
             'filters' => ['status' => $status?->value],
+            'maxQuoteLines' => config()->integer('meridian.max_lines'),
         ]);
     }
 }

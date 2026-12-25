@@ -189,6 +189,22 @@ it('exports the failed rows without live formulas', function (): void {
         ]));
 });
 
+it('refuses an import with more valid rows than a quote can hold', function (): void {
+    config(['meridian.max_lines' => 1]);
+    ($this->upload)("sku,quantity\nVALVE-200,5\nPUMP-110,2\n");
+    $import = BulkImport::query()->sole();
+
+    $this->postJson("/bulk-imports/{$import->id}/create-quote")
+        ->assertJsonValidationErrors(['import' => 'A quote can have at most 1 lines. Split the file and upload the parts separately.']);
+    $this->postJson('/quotes', ['vendor_id' => $this->vendor->id, 'items' => [
+        ['product_id' => $this->valve->id, 'quantity' => 1],
+        ['product_id' => $this->pump->id, 'quantity' => 1],
+    ]])->assertJsonValidationErrorFor('items');
+
+    expect(Quote::query()->exists())->toBeFalse();
+    $this->get("/bulk-imports/{$import->id}")->assertInertia(fn (AssertableInertia $page) => $page->where('maxQuoteLines', 1));
+});
+
 it('shows progress while running and filters the rows', function (): void {
     $import = BulkImport::factory()->for($this->company)->for($this->vendor)->processing()->create(['total_rows' => 5]);
     BulkImportRow::factory()->for($import)->create();

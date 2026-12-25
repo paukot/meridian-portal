@@ -26,7 +26,7 @@ class ConvertBulkImportToQuoteAction
      * Put the valid rows of an import on a new draft quote. Works once per import.
      *
      * @throws InvalidStateTransitionException when the import already has a quote.
-     * @throws ValidationException when it has no valid rows.
+     * @throws ValidationException when it has no valid rows or more than a quote can hold.
      */
     public function execute(User $actor, BulkImport $import): Quote
     {
@@ -39,6 +39,14 @@ class ConvertBulkImportToQuoteAction
 
             if ($import->isInProgress() || $import->valid_rows === 0) {
                 throw ValidationException::withMessages(['import' => 'This import has no valid rows for a quote.']);
+            }
+
+            $maxLines = config()->integer('meridian.max_lines');
+
+            if ($import->valid_rows > $maxLines) {
+                throw ValidationException::withMessages([
+                    'import' => 'A quote can have at most '.number_format($maxLines).' lines. Split the file and upload the parts separately.',
+                ]);
             }
 
             $quantities = [];

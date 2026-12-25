@@ -19,7 +19,7 @@ trait RequestsLines
     {
         return [
             'notes' => ['nullable', 'string', 'max:2000'],
-            'items' => ['required', 'array', 'list', 'max:1000'],
+            'items' => ['required', 'array', 'list', 'max:'.config()->integer('meridian.max_lines')],
             'items.*.product_id' => ['required', 'integer', 'distinct'],
             'items.*.quantity' => ['required', 'integer', 'between:1,1000000'],
         ];

@@ -88,4 +88,16 @@ return [
 
     'bulk_import_max_rows' => 5_000,
 
+    /*
+    |--------------------------------------------------------------------------
+    | Document Lines
+    |--------------------------------------------------------------------------
+    |
+    | How many lines one quote, order or shipment may have. An import with more
+    | valid rows than this cannot be turned into a quote.
+    |
+    */
+
+    'max_lines' => 1_000,
+
 ];
