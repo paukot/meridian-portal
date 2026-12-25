@@ -35,3 +35,7 @@ it('schedules the maintenance commands', function (string $command, string $expr
     ['queue:prune-batches --hours=72 --unfinished=72', '30 2 * * *'],
     ['queue:prune-failed --hours=336', '30 2 * * *'],
 ]);
+
+it('starts workers in every environment that runs Horizon', function (string $environment): void {
+    expect(config("horizon.environments.{$environment}.supervisor-1.maxProcesses"))->toBe(2);
+})->with(['production', 'local', 'testing']);
