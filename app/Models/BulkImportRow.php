@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Data\CsvRow;
 use App\Enums\BulkImportRowStatus;
 use Carbon\CarbonInterface;
 use Database\Factories\BulkImportRowFactory;
@@ -59,6 +60,27 @@ class BulkImportRow extends Model
     public function resolvedProduct(): BelongsTo
     {
         return $this->belongsTo(Product::class, 'resolved_product_id');
+    }
+
+    /**
+     * A database row for a bulk insert. Long values are cut to fit the columns.
+     *
+     * @return array<string, mixed>
+     */
+    public static function attributesFor(BulkImport $import, CsvRow $row, ?string $error, ?int $productId = null, ?int $quantity = null): array
+    {
+        return [
+            'bulk_import_id' => $import->id,
+            'row_number' => $row->number,
+            'raw_sku' => mb_substr($row->sku, 0, 128),
+            'raw_quantity' => mb_substr($row->quantity, 0, 64),
+            'raw_notes' => $row->notes === null ? null : mb_substr($row->notes, 0, 500),
+            'resolved_product_id' => $productId,
+            'parsed_quantity' => $quantity,
+            'status' => ($error === null ? BulkImportRowStatus::Valid : BulkImportRowStatus::Invalid)->value,
+            'error_message' => $error,
+            'created_at' => now(),
+        ];
     }
 
     /**

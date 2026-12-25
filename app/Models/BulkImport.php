@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\BulkImportRowStatus;
 use App\Enums\BulkImportStatus;
 use App\Models\Concerns\BelongsToCompany;
 use App\Models\Concerns\BelongsToVendor;
@@ -79,6 +80,36 @@ class BulkImport extends Model
     public function resultingQuote(): BelongsTo
     {
         return $this->belongsTo(Quote::class, 'resulting_quote_id');
+    }
+
+    public function isInProgress(): bool
+    {
+        return in_array($this->status, [BulkImportStatus::Pending, BulkImportStatus::Processing], true);
+    }
+
+    /**
+     * Where the row that first used each SKU is kept while chunks run in parallel.
+     */
+    public function firstSeenRowsCacheKey(): string
+    {
+        return "bulk_import:{$this->id}:first_seen_skus";
+    }
+
+    /**
+     * The stored totals are only final once the import is. Until then, count what is there.
+     *
+     * @return array{valid_rows: int, failed_rows: int}
+     */
+    public function rowCounts(): array
+    {
+        if (! $this->isInProgress()) {
+            return ['valid_rows' => $this->valid_rows, 'failed_rows' => $this->failed_rows];
+        }
+
+        return [
+            'valid_rows' => $this->rows()->where('status', BulkImportRowStatus::Valid)->count(),
+            'failed_rows' => $this->rows()->where('status', BulkImportRowStatus::Invalid)->count(),
+        ];
     }
 
     /**

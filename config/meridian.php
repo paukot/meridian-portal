@@ -62,4 +62,27 @@ return [
 
     'low_stock_threshold' => 10,
 
+    /*
+    |--------------------------------------------------------------------------
+    | Credit Warning
+    |--------------------------------------------------------------------------
+    |
+    | The finance dashboard lists companies that used at least this share of
+    | their credit limit, in percent.
+    |
+    */
+
+    'credit_warning_percent' => 80,
+
+    /*
+    |--------------------------------------------------------------------------
+    | Bulk Imports
+    |--------------------------------------------------------------------------
+    |
+    | How many products rows one uploaded order file may have.
+    |
+    */
+
+    'bulk_import_max_rows' => 5_000,
+
 ];
