@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Models\Vendor;
 use App\Services\DompdfInvoiceRenderer;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function (): void {
@@ -103,4 +104,18 @@ it('starts no job when the order transaction rolls back', function (): void {
 
     expect($order->invoice()->exists())->toBeFalse()
         ->and(Storage::disk('local')->allFiles())->toBe([]);
+});
+
+it('starts the job again for invoices stuck without a PDF', function (): void {
+    Queue::fake([GenerateInvoicePdfJob::class]);
+    $this->travel(15)->minutes();
+    $this->travel(1)->second();
+    Invoice::factory()->create();
+    Invoice::factory()->issued()->create(['created_at' => now()->subDay()]);
+    Invoice::factory()->void()->create(['created_at' => now()->subDay()]);
+
+    $this->artisan('invoices:retry-generation')->expectsOutput('Retried 1 stuck invoices.')->assertSuccessful();
+
+    Queue::assertPushed(GenerateInvoicePdfJob::class, 1);
+    Queue::assertPushed(fn (GenerateInvoicePdfJob $job): bool => $job->invoice->is($this->invoice));
 });

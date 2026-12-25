@@ -32,6 +32,7 @@ it('schedules the maintenance commands', function (string $command, string $expr
 })->with([
     ['horizon:snapshot', '*/5 * * * *'],
     ['invoices:mark-overdue', '0 1 * * *'],
+    ['invoices:retry-generation', '*/15 * * * *'],
     ['queue:prune-batches --hours=72 --unfinished=72', '30 2 * * *'],
     ['queue:prune-failed --hours=336', '30 2 * * *'],
 ]);
