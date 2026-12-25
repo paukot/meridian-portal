@@ -14,4 +14,18 @@ readonly class ResolvedPriceData
         public ?int $appliedRuleId,
         public string $currency,
     ) {}
+
+    /**
+     * The shape pages use to show the price from a quantity upwards.
+     *
+     * @return array{min_quantity: int, unit_price_cents: int, source: string}
+     */
+    public function toPriceBreak(int $minQuantity): array
+    {
+        return [
+            'min_quantity' => $minQuantity,
+            'unit_price_cents' => $this->unitPriceCents,
+            'source' => $this->source->value,
+        ];
+    }
 }

@@ -73,11 +73,7 @@ class CatalogController extends Controller
             'tiers' => $product->volumeTiers->sortBy('min_quantity')->values()
                 ->map(fn (VolumeTier $tier): array => $tier->only(['min_quantity', 'discount_bps'])),
             'prices' => $priceBreaks === null ? null : array_map(
-                fn (int $minQuantity, ResolvedPriceData $price): array => [
-                    'min_quantity' => $minQuantity,
-                    'unit_price_cents' => $price->unitPriceCents,
-                    'source' => $price->source->value,
-                ],
+                fn (int $minQuantity, ResolvedPriceData $price): array => $price->toPriceBreak($minQuantity),
                 array_keys($priceBreaks),
                 $priceBreaks,
             ),

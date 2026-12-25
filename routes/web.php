@@ -6,10 +6,14 @@ use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\CompanyController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\VendorController;
+use App\Http\Controllers\ApproveQuoteController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\DemoLoginController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\QuoteController;
+use App\Http\Controllers\RejectQuoteController;
+use App\Http\Controllers\SubmitQuoteController;
 use App\Http\Controllers\Vendor\PriceListController;
 use App\Http\Controllers\Vendor\ProductController;
 use App\Http\Controllers\Vendor\ProductStockController;
@@ -32,6 +36,11 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::get('/catalog', CatalogController::class)->name('catalog');
+
+    Route::resource('quotes', QuoteController::class);
+    Route::post('/quotes/{quote}/submit', SubmitQuoteController::class)->name('quotes.submit');
+    Route::post('/quotes/{quote}/approve', ApproveQuoteController::class)->name('quotes.approve');
+    Route::post('/quotes/{quote}/reject', RejectQuoteController::class)->name('quotes.reject');
 
     Route::middleware('role:vendor_manager')->prefix('vendor')->name('vendor.')->group(function (): void {
         Route::resource('products', ProductController::class)->except(['show', 'destroy']);

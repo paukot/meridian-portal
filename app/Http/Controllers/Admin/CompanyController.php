@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SaveCompanyRequest;
 use App\Models\Company;
 use App\Models\User;
+use App\Services\CreditExposureCalculator;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
@@ -39,6 +40,7 @@ class CompanyController extends Controller
 
         return Inertia::render('Admin/Companies/Form', [
             'company' => null,
+            'credit' => null,
             'currencies' => config()->array('meridian.currencies'),
         ]);
     }
@@ -50,7 +52,7 @@ class CompanyController extends Controller
         return redirect()->route('admin.companies.index')->with('success', "{$company->name} created.");
     }
 
-    public function edit(Company $company): Response
+    public function edit(Company $company, CreditExposureCalculator $creditExposure): Response
     {
         Gate::authorize('update', $company);
 
@@ -60,6 +62,7 @@ class CompanyController extends Controller
                 'billing_address' => $company->billing_address_json,
                 'is_currency_locked' => $company->hasTraded(),
             ],
+            'credit' => $creditExposure->forCompany($company)->toArray(),
             'currencies' => config()->array('meridian.currencies'),
         ]);
     }
