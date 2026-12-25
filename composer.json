@@ -1,9 +1,14 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "laravel/laravel",
+    "name": "paukot/meridian-portal",
     "type": "project",
-    "description": "The skeleton application for the Laravel framework.",
-    "keywords": ["laravel", "framework"],
+    "description": "Meridian B2B: a multi-vendor wholesale ordering portal on Laravel 13, Inertia v3 and Vue 3.",
+    "keywords": [
+        "laravel",
+        "inertia",
+        "vue",
+        "b2b"
+    ],
     "license": "MIT",
     "require": {
         "php": "^8.5",
@@ -52,9 +57,34 @@
             "Composer\\Config::disableProcessTimeout",
             "@php artisan dev"
         ],
+        "lint": [
+            "pint --parallel"
+        ],
+        "lint:check": [
+            "pint --parallel --test"
+        ],
+        "types:check": [
+            "phpstan analyse --memory-limit=1G"
+        ],
+        "test:type-coverage": [
+            "pest --type-coverage --min=100 --memory-limit=1G"
+        ],
+        "test:pest": [
+            "pest --parallel"
+        ],
         "test": [
-            "@php artisan config:clear --ansi @no_additional_args",
-            "@php artisan test"
+            "@php artisan config:clear --ansi",
+            "@lint:check",
+            "@types:check",
+            "@test:type-coverage",
+            "@php artisan test --parallel"
+        ],
+        "ci:check": [
+            "Composer\\Config::disableProcessTimeout",
+            "npm run check",
+            "npm run types:check",
+            "npm test",
+            "@test"
         ],
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
