@@ -18,10 +18,12 @@ use App\Models\Vendor;
 use Illuminate\Bus\PendingBatch;
 use Illuminate\Cache\Events\KeyWritten;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
 
@@ -203,6 +205,24 @@ it('refuses an import with more valid rows than a quote can hold', function (): 
 
     expect(Quote::query()->exists())->toBeFalse();
     $this->get("/bulk-imports/{$import->id}")->assertInertia(fn (AssertableInertia $page) => $page->where('maxQuoteLines', 1));
+});
+
+it('reaches a final status when one chunk fails', function (): void {
+    config(['queue.default' => 'database']);
+    Queue::before(function (JobProcessing $event): void {
+        $job = unserialize($event->job->payload()['data']['command']);
+
+        if ($job instanceof ProcessBulkImportChunkJob && $job->chunk->firstRowNumber > 2) {
+            $event->job->fail(new RuntimeException('The chunk gave up.'));
+        }
+    });
+    ($this->upload)("sku,quantity\nVALVE-200,1\n".implode("\n", array_map(fn (int $number): string => "SKU-{$number},1", range(1, 200))));
+
+    $this->artisan('queue:work', ['--queue' => 'imports,default', '--stop-when-empty' => true, '--memory' => 1024]);
+
+    expect(BulkImport::query()->sole()->only(['status', 'valid_rows', 'failed_rows']))
+        ->toBe(['status' => BulkImportStatus::CompletedWithWarnings, 'valid_rows' => 1, 'failed_rows' => 200])
+        ->and(($this->errors)()[202])->toBe('Could not be checked. Upload this row again.');
 });
 
 it('shows progress while running and filters the rows', function (): void {
