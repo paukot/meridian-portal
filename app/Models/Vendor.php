@@ -48,6 +48,14 @@ class Vendor extends Model
     }
 
     /**
+     * @return HasMany<Product, $this>
+     */
+    public function products(): HasMany
+    {
+        return $this->hasMany(Product::class);
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

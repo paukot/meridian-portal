@@ -46,6 +46,30 @@ class Company extends Model
     }
 
     /**
+     * @return HasMany<Quote, $this>
+     */
+    public function quotes(): HasMany
+    {
+        return $this->hasMany(Quote::class);
+    }
+
+    /**
+     * @return HasMany<Order, $this>
+     */
+    public function orders(): HasMany
+    {
+        return $this->hasMany(Order::class);
+    }
+
+    /**
+     * Whether amounts in the company's currency exist, which fixes that currency (ADR-010).
+     */
+    public function hasTraded(): bool
+    {
+        return $this->quotes()->exists() || $this->orders()->exists();
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

@@ -21,4 +21,16 @@ return [
 
     'demo_reset_at' => env('DEMO_RESET_AT', '03:30'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Trading Currencies
+    |--------------------------------------------------------------------------
+    |
+    | ISO 4217 codes a vendor or company may use. Amounts are stored in
+    | hundredths, so only add currencies with two decimals.
+    |
+    */
+
+    'currencies' => ['USD', 'EUR', 'PLN'],
+
 ];
