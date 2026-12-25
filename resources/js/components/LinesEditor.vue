@@ -5,7 +5,8 @@ import { secondaryButton } from '@/components/controls';
 import FormField from '@/components/FormField.vue';
 import PricingSourceBadge from '@/components/PricingSourceBadge.vue';
 import { documentTotals } from '@/composables/documentTotals';
-import type { Line, LinesForm } from '@/composables/linesForm';
+import { useLineChoices } from '@/composables/lineChoices';
+import type { LinesForm } from '@/composables/linesForm';
 import { priceForQuantity } from '@/composables/priceBreaks';
 import { useMoney } from '@/composables/useMoney';
 import type { OrderableProduct, PriceBreak, VendorTerms } from '@/types/domain';
@@ -45,21 +46,17 @@ const lines = computed(() =>
     }),
 );
 
+const { activeLine, choicesFor } = useLineChoices(
+    () => props.form.items,
+    () => props.products,
+);
+
 const totals = computed(() =>
     documentTotals(
         lines.value.map((line) => line.totalCents ?? 0),
         props.vendor.default_tax_rate_bps,
     ),
 );
-
-/** Products not used by another line, so each can only be chosen once. */
-function choicesFor(item: Line): OrderableProduct[] {
-    const used = new Set(props.form.items.map((other) => other.product_id));
-
-    return props.products.filter(
-        (product) => product.id === item.product_id || !used.has(product.id),
-    );
-}
 
 function errorFor(name: string): string | undefined {
     return (props.form.errors as Partial<Record<string, string>>)[name];
@@ -115,7 +112,13 @@ function remove(line: number): void {
                     :error="productError(line)"
                     class="col-span-3 @3xl:col-span-1"
                 >
-                    <select v-bind="field" v-model="item.product_id" required>
+                    <select
+                        v-bind="field"
+                        v-model="item.product_id"
+                        required
+                        @focus="activeLine = line"
+                        @pointerdown="activeLine = line"
+                    >
                         <option :value="null" disabled>Choose a product</option>
                         <option
                             v-if="lines[line]?.isUnavailable"
@@ -124,7 +127,7 @@ function remove(line: number): void {
                             {{ labels?.get(item.product_id ?? 0) }}
                         </option>
                         <option
-                            v-for="product in choicesFor(item)"
+                            v-for="product in choicesFor(item, line)"
                             :key="product.id"
                             :value="product.id"
                         >

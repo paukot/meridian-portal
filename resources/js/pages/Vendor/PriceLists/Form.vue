@@ -11,6 +11,7 @@ import DecimalInput from '@/components/DecimalInput.vue';
 import FormField from '@/components/FormField.vue';
 import ModalDialog from '@/components/ModalDialog.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import { useLineChoices } from '@/composables/lineChoices';
 import { useMoney } from '@/composables/useMoney';
 import { destroy, index, store, update } from '@/routes/vendor/price-lists';
 import type { Option } from '@/types/domain';
@@ -61,14 +62,10 @@ const productsById = computed(
     () => new Map(props.products.map((product) => [product.id, product])),
 );
 
-/** Products not used by another line, so each can only be chosen once. */
-function choicesFor(line: { product_id: number | null }): ProductOption[] {
-    const used = new Set(form.items.map((item) => item.product_id));
-
-    return props.products.filter(
-        (product) => product.id === line.product_id || !used.has(product.id),
-    );
-}
+const { activeLine, choicesFor } = useLineChoices(
+    () => form.items,
+    () => props.products,
+);
 
 function errorFor(name: string): string | undefined {
     return (form.errors as Partial<Record<string, string>>)[name];
@@ -210,10 +207,16 @@ function deleteList(): void {
                     :error="errorFor(`items.${line}.product_id`)"
                     class="col-span-2 sm:col-span-1"
                 >
-                    <select v-bind="field" v-model="item.product_id" required>
+                    <select
+                        v-bind="field"
+                        v-model="item.product_id"
+                        required
+                        @focus="activeLine = line"
+                        @pointerdown="activeLine = line"
+                    >
                         <option :value="null" disabled>Choose a product</option>
                         <option
-                            v-for="product in choicesFor(item)"
+                            v-for="product in choicesFor(item, line)"
                             :key="product.id"
                             :value="product.id"
                         >

@@ -40,6 +40,7 @@ const props = defineProps<{
         error_message: string | null;
     }>;
     filters: { status: BulkImportRowStatus | null };
+    maxQuoteLines: number;
 }>();
 
 const isConverting = ref(false);
@@ -47,6 +48,9 @@ const conversionErrors = ref<string[]>([]);
 
 const isInProgress = computed(() =>
     ['pending', 'processing'].includes(props.bulkImport.status),
+);
+const isTooLargeForQuote = computed(
+    () => props.bulkImport.valid_rows > props.maxQuoteLines,
 );
 const checkedRows = computed(
     () => props.bulkImport.valid_rows + props.bulkImport.failed_rows,
@@ -108,7 +112,11 @@ function convert(): void {
                 >Open quote {{ bulkImport.quote.number }}</Link
             >
             <button
-                v-else-if="!isInProgress && bulkImport.valid_rows > 0"
+                v-else-if="
+                    !isInProgress &&
+                    bulkImport.valid_rows > 0 &&
+                    !isTooLargeForQuote
+                "
                 type="button"
                 :class="primaryButton"
                 :disabled="isConverting"
@@ -127,6 +135,17 @@ function convert(): void {
     >
         <p v-for="message in conversionErrors" :key="message">{{ message }}</p>
     </div>
+
+    <p
+        v-if="!isInProgress && !bulkImport.quote && isTooLargeForQuote"
+        class="mb-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+        data-testid="bulk-import-too-large"
+    >
+        This file cannot become a quote: it has
+        {{ bulkImport.valid_rows.toLocaleString('en-US') }} valid rows, and a
+        quote can have at most {{ maxQuoteLines.toLocaleString('en-US') }}
+        lines. Split the file and upload the parts separately.
+    </p>
 
     <section
         class="mb-6 flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-5 text-sm"

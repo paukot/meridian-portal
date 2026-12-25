@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Models\Company;
 use App\Models\Invoice;
+use App\Models\Product;
+use App\Models\Quote;
 use App\Models\User;
 use App\Models\Vendor;
 use Inertia\Testing\AssertableInertia;
@@ -30,7 +32,10 @@ it('shows vendor managers their own vendor', function (): void {
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('vendor.name', $vendor->name)
             ->where('company', null)
-            ->where('activeTotals', null));
+            ->where('activeTotals', null)
+            ->where('billing', null)
+            ->where('nearCreditLimit', null)
+            ->where('recentEvents', null));
 });
 
 it('shows finance admins active totals', function (): void {
@@ -77,4 +82,33 @@ it('shows finance admins billing per currency and companies close to their limit
             ->where('nearCreditLimit.0.id', $full->id)
             ->where('nearCreditLimit.0.exposure_cents', 800)
             ->has('recentEvents'));
+});
+
+it('lists only the low stock of the vendor itself', function (): void {
+    $vendor = Vendor::factory()->create();
+    $own = Product::factory()->for($vendor)->create(['stock_on_hand' => 1]);
+    Product::factory()->create(['stock_on_hand' => 1]);
+
+    $this->actingAs(User::factory()->vendorManager($vendor)->create())
+        ->get('/dashboard')
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('lowStock', 1)
+            ->where('lowStock.0.id', $own->id));
+});
+
+it('counts only the quotes of the own company or vendor', function (): void {
+    $company = Company::factory()->create();
+    $vendor = Vendor::factory()->create();
+
+    foreach ([Quote::factory(), Quote::factory()->submitted(), Quote::factory()->approved()] as $quote) {
+        $quote->for($company)->for($vendor)->create();
+        $quote->create();
+    }
+
+    $this->actingAs(User::factory()->for($company)->create())
+        ->get('/dashboard')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('quoteCounts', ['draft' => 1, 'approved' => 1]));
+    $this->actingAs(User::factory()->vendorManager($vendor)->create())
+        ->get('/dashboard')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('quoteCounts', ['submitted' => 1]));
 });

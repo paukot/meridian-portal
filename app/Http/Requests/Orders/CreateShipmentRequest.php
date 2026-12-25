@@ -22,7 +22,7 @@ class CreateShipmentRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'items' => ['required', 'array', 'list', 'max:1000'],
+            'items' => ['required', 'array', 'list', 'max:'.config()->integer('meridian.max_lines')],
             'items.*.order_item_id' => ['required', 'integer', 'distinct'],
             'items.*.quantity' => ['required', 'integer', 'between:1,1000000'],
             'carrier' => ['nullable', 'string', 'max:100'],

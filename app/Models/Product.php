@@ -31,7 +31,6 @@ use Illuminate\Support\Facades\DB;
  * @property CarbonInterface|null $updated_at
  * @property-read Vendor $vendor
  * @property-read Collection<int, VolumeTier> $volumeTiers
- * @property-read Collection<int, PriceListItem> $priceListItems
  * @property-read Collection<int, StockReservation> $stockReservations
  */
 #[Fillable([
@@ -55,14 +54,6 @@ class Product extends Model
     public function volumeTiers(): HasMany
     {
         return $this->hasMany(VolumeTier::class);
-    }
-
-    /**
-     * @return HasMany<PriceListItem, $this>
-     */
-    public function priceListItems(): HasMany
-    {
-        return $this->hasMany(PriceListItem::class);
     }
 
     /**

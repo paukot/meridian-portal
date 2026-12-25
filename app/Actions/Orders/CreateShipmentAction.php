@@ -15,12 +15,12 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Shipment;
-use App\Models\StockReservation;
 use App\Models\User;
 use App\Services\AuditLogger;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use LogicException;
 
 class CreateShipmentAction
 {
@@ -116,7 +116,7 @@ class CreateShipmentAction
 
         foreach ($quantities as $itemId => $quantity) {
             $item = $items[$itemId];
-            $reservation = StockReservation::query()->where('order_item_id', $itemId)->sole();
+            $reservation = $item->stockReservation ?? throw new LogicException("Order line {$itemId} has no stock reservation.");
             $consumed = $reservation->consumed_quantity + $quantity;
 
             $shipment->items()->create(['order_item_id' => $itemId, 'quantity' => $quantity]);

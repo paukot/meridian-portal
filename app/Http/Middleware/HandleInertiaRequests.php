@@ -32,7 +32,6 @@ class HandleInertiaRequests extends Middleware
             'flash' => fn (): array => [
                 'success' => $request->session()->get('success'),
                 'error' => $request->session()->get('error'),
-                'warning' => $request->session()->get('warning'),
                 'shortages' => $request->session()->get('error_details.shortages', []),
             ],
             'notifications' => fn (): array => ['unreadCount' => $request->user()?->unreadNotifications()->count() ?? 0],

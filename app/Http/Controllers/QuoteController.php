@@ -34,7 +34,7 @@ class QuoteController extends Controller
         $search = $request->string('search')->trim()->toString();
 
         return Inertia::render('Quotes/Index', [
-            'quotes' => Quote::query()
+            'quotes' => fn () => Quote::query()
                 ->visibleTo($user)
                 ->with(['company', 'vendor'])
                 ->when($status, fn (Builder $query, QuoteStatus $status) => $query->where('status', $status))
@@ -50,7 +50,7 @@ class QuoteController extends Controller
                     'vendor' => $quote->vendor->only(['id', 'name']),
                     'created_at' => $quote->created_at?->toIso8601String(),
                 ]),
-            'vendors' => $user->vendor_id === null
+            'vendors' => fn () => $user->vendor_id === null
                 ? Vendor::query()
                     ->whereIn('id', Quote::query()->visibleTo($user)->select('vendor_id'))
                     ->orderBy('name')
@@ -71,7 +71,7 @@ class QuoteController extends Controller
         return Inertia::render('Quotes/Create', [
             'vendors' => $vendors->map(fn (Vendor $vendor): array => $vendor->only(['id', 'name'])),
             'vendor' => $vendor === null ? null : $this->vendorTerms($vendor),
-            'products' => $vendor === null ? [] : $catalog->products($company, $vendor),
+            'products' => fn () => $vendor === null ? [] : $catalog->products($company, $vendor),
         ]);
     }
 
@@ -86,12 +86,12 @@ class QuoteController extends Controller
     {
         Gate::authorize('view', $quote);
 
-        $quote->load(['items', 'company', 'vendor', 'creator', 'reviewer', 'order']);
+        $loaded = fn (): Quote => $quote->loadMissing(['items', 'company', 'vendor', 'creator', 'reviewer', 'order']);
         $isDraft = $quote->status === QuoteStatus::Draft;
 
         return Inertia::render('Quotes/Show', [
-            'quote' => [
-                ...$quote->only([
+            'quote' => fn (): array => [
+                ...$loaded()->only([
                     'id', 'number', 'status', 'currency', 'tax_rate_bps', 'subtotal_cents', 'tax_cents', 'total_cents',
                     'notes', 'rejection_reason', 'auto_approved',
                 ]),
@@ -108,18 +108,18 @@ class QuoteController extends Controller
                     'id', 'sku_snapshot', 'name_snapshot', 'quantity', 'unit_price_cents', 'pricing_source', 'line_total_cents',
                 ])),
             ],
-            'credit' => $this->credit($quote, $creditExposure),
-            'can' => [
+            'credit' => fn (): ?array => $this->credit($loaded(), $creditExposure),
+            'can' => fn (): array => [
                 'update' => $isDraft && $user->can('update', $quote),
                 'delete' => $isDraft && $user->can('delete', $quote),
-                'submit' => $isDraft && $quote->items->isNotEmpty() && $user->can('submit', $quote),
+                'submit' => $isDraft && $loaded()->items->isNotEmpty() && $user->can('submit', $quote),
                 'approve' => $quote->status->canTransitionTo(QuoteStatus::Approved) && $user->can('approve', $quote),
                 'reject' => $quote->status->canTransitionTo(QuoteStatus::Rejected) && $user->can('reject', $quote),
                 'convert' => $quote->status->canTransitionTo(QuoteStatus::Converted)
                     && $quote->expires_at?->isFuture() === true
                     && $user->can('convert', $quote),
             ],
-            'timeline' => $quote->timeline(),
+            'timeline' => fn (): array => $quote->timeline(),
         ]);
     }
 
@@ -132,13 +132,13 @@ class QuoteController extends Controller
         }
 
         return Inertia::render('Quotes/Edit', [
-            'quote' => [
+            'quote' => fn (): array => [
                 ...$quote->only(['id', 'number', 'notes']),
                 'items' => $quote->items()->orderBy('id')->get()
                     ->map(fn (QuoteItem $item): array => $item->only(['product_id', 'sku_snapshot', 'name_snapshot', 'quantity'])),
             ],
-            'vendor' => $this->vendorTerms($quote->vendor),
-            'products' => $catalog->products($quote->company, $quote->vendor),
+            'vendor' => fn (): array => $this->vendorTerms($quote->vendor),
+            'products' => fn () => $catalog->products($quote->company, $quote->vendor),
         ]);
     }
 

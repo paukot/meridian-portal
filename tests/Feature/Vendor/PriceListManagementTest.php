@@ -8,6 +8,8 @@ use App\Models\PriceList;
 use App\Models\PriceListItem;
 use App\Models\Product;
 use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia;
 
 beforeEach(function (): void {
@@ -63,6 +65,30 @@ it('updates dates and prices but never the company', function (): void {
     $this->put("/vendor/price-lists/{$priceList->id}", $input)->assertSessionHasNoErrors();
 
     expect(AuditLog::query()->count())->toBe($logCount);
+});
+
+it('writes only the prices that changed or are new', function (): void {
+    [$kept, $changed, $added] = Product::factory()->count(3)->for($this->manager->vendor)->create()->all();
+    $items = fn (array $prices): array => array_map(
+        fn (Product $product, int $cents): array => ['product_id' => $product->id, 'unit_price_cents' => $cents],
+        [$kept, $changed, $added],
+        $prices,
+    );
+    $this->post('/vendor/price-lists', [...$this->input, 'items' => array_slice($items([100, 200, 300]), 0, 2)]);
+    $priceList = PriceList::query()->sole();
+    $writes = [];
+    DB::listen(function (QueryExecuted $query) use (&$writes): void {
+        if (preg_match('/^(insert into|update|delete from) "price_list_items"/', $query->sql) === 1) {
+            $writes[] = strtok($query->sql, ' ');
+        }
+    });
+
+    $this->put("/vendor/price-lists/{$priceList->id}", [...$this->input, 'items' => $items([100, 250, 300])])
+        ->assertSessionHasNoErrors();
+
+    expect($writes)->toBe(['delete', 'update', 'insert'])
+        ->and($priceList->items()->pluck('unit_price_cents', 'product_id')->all())
+        ->toEqual([$kept->id => 100, $changed->id => 250, $added->id => 300]);
 });
 
 it('rejects invalid price lists', function (Closure $change, string $field): void {
