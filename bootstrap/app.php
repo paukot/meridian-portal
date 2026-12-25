@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Exceptions\BusinessRuleException;
+use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Foundation\Application;
@@ -12,6 +13,7 @@ use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -21,12 +23,16 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [
+            EnsureAccountIsActive::class,
             HandleInertiaRequests::class,
         ]);
 
         $middleware->alias([
             'role' => EnsureRole::class,
         ]);
+
+        // Check the role before looking up the record, so a wrong role gets a 403 whether or not the ID exists.
+        $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: EnsureRole::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
