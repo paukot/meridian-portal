@@ -10,8 +10,9 @@ return [
     |--------------------------------------------------------------------------
     |
     | Demo mode enables one-click login to the seeded personas and the demo
-    | banner. The reset time is a UTC "HH:MM" string. Demo mode never enables
-    | the /api/testing endpoints.
+    | banner. The reset time is a UTC "HH:MM" string. Visitors can also reset
+    | the demo themselves, but only once per cooldown for all visitors together.
+    | Demo mode never enables the /api/testing endpoints.
     |
     */
 
@@ -20,6 +21,8 @@ return [
     'demo_reset_enabled' => (bool) env('DEMO_RESET_ENABLED', false),
 
     'demo_reset_at' => env('DEMO_RESET_AT', '03:30'),
+
+    'demo_reset_cooldown_minutes' => 30,
 
     /*
     |--------------------------------------------------------------------------

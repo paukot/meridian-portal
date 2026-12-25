@@ -18,6 +18,7 @@ use App\Http\Controllers\ConvertBulkImportController;
 use App\Http\Controllers\ConvertQuoteController;
 use App\Http\Controllers\CreateShipmentController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DemoResetController;
 use App\Http\Controllers\DownloadBulkImportErrorsController;
 use App\Http\Controllers\DownloadInvoiceController;
 use App\Http\Controllers\InvoiceController;
@@ -49,6 +50,7 @@ Route::middleware('guest')->group(function (): void {
 
 Route::middleware('auth')->group(function (): void {
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
+    Route::post('/demo-reset', DemoResetController::class)->name('demo-reset');
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::get('/catalog', CatalogController::class)->name('catalog');
 
