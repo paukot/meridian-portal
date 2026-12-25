@@ -3,6 +3,7 @@ import { Link, usePage } from '@inertiajs/vue3';
 import {
     Activity,
     Building2,
+    CreditCard,
     FileText,
     LayoutDashboard,
     LogOut,
@@ -11,6 +12,7 @@ import {
     ShoppingCart,
     Store,
     Tags,
+    Truck,
     Users,
 } from '@lucide/vue';
 import type { Component } from 'vue';
@@ -18,11 +20,12 @@ import { computed } from 'vue';
 import DemoBanner from '@/components/DemoBanner.vue';
 import FlashMessages from '@/components/FlashMessages.vue';
 import { roleLabels } from '@/composables/roles';
-import { catalog, dashboard, logout } from '@/routes';
+import { catalog, checkout, dashboard, logout } from '@/routes';
 import { auditLogs } from '@/routes/admin';
 import { index as companies } from '@/routes/admin/companies';
 import { index as users } from '@/routes/admin/users';
 import { index as vendors } from '@/routes/admin/vendors';
+import { index as orders } from '@/routes/orders';
 import { index as quotes } from '@/routes/quotes';
 import { index as priceLists } from '@/routes/vendor/price-lists';
 import { index as products } from '@/routes/vendor/products';
@@ -55,6 +58,18 @@ const navigation: NavigationItem[] = [
         label: 'Quotes',
         href: quotes.url(),
         icon: FileText,
+        roles: ['buyer', 'vendor_manager', 'finance_admin'],
+    },
+    {
+        label: 'Checkout',
+        href: checkout.url(),
+        icon: CreditCard,
+        roles: ['buyer'],
+    },
+    {
+        label: 'Orders',
+        href: orders.url(),
+        icon: Truck,
         roles: ['buyer', 'vendor_manager', 'finance_admin'],
     },
     {

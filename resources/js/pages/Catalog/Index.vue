@@ -15,7 +15,7 @@ import PricingSourceBadge from '@/components/PricingSourceBadge.vue';
 import { addToCart, useDraftCart } from '@/composables/draftCart';
 import { priceForQuantity } from '@/composables/priceBreaks';
 import { useMoney } from '@/composables/useMoney';
-import { catalog } from '@/routes';
+import { catalog, checkout } from '@/routes';
 import { create as createQuote } from '@/routes/quotes';
 import type { Option, PriceBreak, VolumeTier } from '@/types/domain';
 import type { Paginated } from '@/types/pagination';
@@ -159,13 +159,13 @@ function requestAdd(product: CatalogProduct): void {
             data-testid="draft-cart"
         >
             <p>
-                New quote for {{ cart.vendor.name }}:
+                Cart for {{ cart.vendor.name }}:
                 <strong>
                     {{ cart.items.length }}
                     {{ cart.items.length === 1 ? 'product' : 'products' }}
                 </strong>
             </p>
-            <div class="flex gap-2">
+            <div class="flex flex-wrap gap-2">
                 <button
                     type="button"
                     :class="secondaryButton"
@@ -179,8 +179,15 @@ function requestAdd(product: CatalogProduct): void {
                             query: { vendor_id: cart.vendor.id },
                         })
                     "
+                    :class="secondaryButton"
+                    >Request quote</Link
+                >
+                <Link
+                    :href="
+                        checkout.url({ query: { vendor_id: cart.vendor.id } })
+                    "
                     :class="primaryButton"
-                    >Review quote</Link
+                    >Check out</Link
                 >
             </div>
         </div>
@@ -238,12 +245,12 @@ function requestAdd(product: CatalogProduct): void {
                             :class="secondaryButton"
                             class="mt-2 gap-1! px-2! py-1!"
                             :disabled="!hasValidQuantity(product)"
-                            :aria-label="`Add ${product.sku} to draft quote`"
+                            :aria-label="`Add ${product.sku} to cart`"
                             :data-testid="`catalog-add-quote-${product.sku}`"
                             @click="requestAdd(product)"
                         >
                             Add
-                            <span class="hidden sm:inline">to quote</span>
+                            <span class="hidden sm:inline">to cart</span>
                         </button>
                     </td>
                     <td class="text-right">
@@ -306,11 +313,11 @@ function requestAdd(product: CatalogProduct): void {
 
     <ModalDialog
         v-model:open="isSwitchOpen"
-        :title="`Start a quote for ${pendingProduct?.vendor.name}?`"
+        :title="`Start a cart for ${pendingProduct?.vendor.name}?`"
     >
         <p class="mt-2 text-sm text-slate-600">
-            A quote has products of one vendor. This drops the products you
-            picked from {{ cart?.vendor.name }}.
+            A quote or order has products of one vendor. This drops the products
+            you picked from {{ cart?.vendor.name }}.
         </p>
         <div class="mt-6 flex justify-end gap-2">
             <button
@@ -325,7 +332,7 @@ function requestAdd(product: CatalogProduct): void {
                 :class="primaryButton"
                 @click="pendingProduct && add(pendingProduct)"
             >
-                Start new quote
+                Start new cart
             </button>
         </div>
     </ModalDialog>

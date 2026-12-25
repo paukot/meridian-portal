@@ -32,6 +32,36 @@ export type QuoteStatus =
     | 'converted'
     | 'expired';
 
+export type OrderStatus =
+    | 'pending_confirmation'
+    | 'confirmed'
+    | 'partially_fulfilled'
+    | 'fulfilled'
+    | 'cancelled'
+    | 'expired';
+
+export type InvoiceStatus =
+    | 'generating'
+    | 'issued'
+    | 'paid'
+    | 'overdue'
+    | 'void';
+
+export type ReservationStatus =
+    | 'active'
+    | 'committed'
+    | 'consumed'
+    | 'released'
+    | 'expired';
+
+/** A product an order was refused for. */
+export interface StockShortage {
+    product_id: number;
+    sku: string;
+    requested: number;
+    available: number;
+}
+
 export interface CreditExposure {
     /** 0 means unlimited. */
     limit_cents: number;

@@ -6,9 +6,11 @@ import {
     dangerButton,
     primaryButton,
     secondaryButton,
+    textLink,
 } from '@/components/controls';
 import CreditExposureBar from '@/components/CreditExposureBar.vue';
 import DataTable from '@/components/DataTable.vue';
+import DocumentTotals from '@/components/DocumentTotals.vue';
 import ExpiryCountdown from '@/components/ExpiryCountdown.vue';
 import FormField from '@/components/FormField.vue';
 import ModalDialog from '@/components/ModalDialog.vue';
@@ -16,9 +18,12 @@ import PageHeader from '@/components/PageHeader.vue';
 import PricingSourceBadge from '@/components/PricingSourceBadge.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import ToneBadge from '@/components/ToneBadge.vue';
+import { useIdempotencyKey } from '@/composables/idempotencyKey';
 import { useMoney } from '@/composables/useMoney';
+import { show as showOrder } from '@/routes/orders';
 import {
     approve,
+    convert,
     destroy,
     edit,
     reject,
@@ -50,6 +55,8 @@ const props = defineProps<{
         created_by: string;
         reviewed_by: string | null;
         expires_at: string | null;
+        /** The order this quote became. */
+        order: { id: number; number: string } | null;
         items: {
             id: number;
             sku_snapshot: string;
@@ -67,27 +74,38 @@ const props = defineProps<{
               is_over_limit: boolean;
           })
         | null;
-    can: Record<'update' | 'delete' | 'submit' | 'approve' | 'reject', boolean>;
+    can: Record<
+        'update' | 'delete' | 'submit' | 'approve' | 'reject' | 'convert',
+        boolean
+    >;
     timeline: TimelineEntry[];
 }>();
 
-const { formatMoney, formatBps } = useMoney();
+const { formatMoney } = useMoney();
 
 const isBusy = ref(false);
 const isDeleteOpen = ref(false);
 const isRejectOpen = ref(false);
+const idempotencyKeyFor = useIdempotencyKey();
 const rejection = useForm({ rejection_reason: '' });
 
-function post(url: string): void {
+function post(url: string, headers: Record<string, string> = {}): void {
     router.post(
         url,
         {},
         {
+            headers,
             preserveScroll: true,
             onStart: () => (isBusy.value = true),
             onFinish: () => (isBusy.value = false),
         },
     );
+}
+
+function convertToOrder(): void {
+    post(convert.url(props.quote.id), {
+        'Idempotency-Key': idempotencyKeyFor(props.quote.id),
+    });
 }
 
 function rejectQuote(): void {
@@ -148,6 +166,16 @@ function rejectQuote(): void {
             >
                 Approve quote
             </button>
+            <button
+                v-if="can.convert"
+                type="button"
+                :class="primaryButton"
+                :disabled="isBusy"
+                data-testid="quote-convert-btn"
+                @click="convertToOrder"
+            >
+                Convert to Order
+            </button>
         </div>
     </PageHeader>
 
@@ -159,6 +187,12 @@ function rejectQuote(): void {
         <span v-if="quote.status === 'approved' && quote.expires_at">
             Expires <ExpiryCountdown :expires-at="quote.expires_at" />
         </span>
+        <Link
+            v-if="quote.order"
+            :href="showOrder.url(quote.order.id)"
+            :class="textLink"
+            >{{ quote.order.number }}</Link
+        >
         <span class="text-slate-600">
             Requested by {{ quote.created_by
             }}{{
@@ -237,20 +271,7 @@ function rejectQuote(): void {
                 </tbody>
             </DataTable>
 
-            <dl
-                class="ml-auto grid w-full max-w-xs grid-cols-[1fr_auto] gap-x-6 gap-y-2 px-3 text-sm tabular-nums [&_dd]:text-right"
-            >
-                <dt class="text-slate-600">Subtotal</dt>
-                <dd>{{ formatMoney(quote.subtotal_cents, quote.currency) }}</dd>
-                <dt class="text-slate-600">
-                    VAT ({{ formatBps(quote.tax_rate_bps) }})
-                </dt>
-                <dd>{{ formatMoney(quote.tax_cents, quote.currency) }}</dd>
-                <dt class="text-base font-semibold">Total</dt>
-                <dd class="text-base font-semibold" data-testid="quote-total">
-                    {{ formatMoney(quote.total_cents, quote.currency) }}
-                </dd>
-            </dl>
+            <DocumentTotals :document="quote" total-test-id="quote-total" />
 
             <section v-if="quote.notes">
                 <h2 class="font-semibold">Notes</h2>

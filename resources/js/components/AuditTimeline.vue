@@ -12,6 +12,12 @@ const labels: Partial<Record<string, string>> = {
     'quote.approved': 'Approved',
     'quote.rejected': 'Rejected',
     'quote.expired': 'Expired',
+    'quote.converted': 'Turned into an order',
+    'order.created': 'Order placed',
+    'order.confirmed': 'Confirmed',
+    'order.status_changed': 'Shipped',
+    'order.cancelled': 'Cancelled',
+    'order.reservation_expired': 'Expired, not confirmed in time',
 };
 </script>
 

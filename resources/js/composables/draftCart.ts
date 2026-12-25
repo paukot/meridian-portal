@@ -1,13 +1,13 @@
 import type { WritableComputedRef } from 'vue';
 import { computed, ref } from 'vue';
-import type { Option } from '@/types/domain';
+import type { Option, OrderableProduct } from '@/types/domain';
 
 export interface CartItem {
     product_id: number;
     quantity: number;
 }
 
-/** Products picked in the catalog for one new draft quote, so always from one vendor. */
+/** Products picked in the catalog for one new quote or order, so always from one vendor. */
 export interface Cart {
     vendor: Option;
     items: CartItem[];
@@ -34,10 +34,23 @@ export function addToCart(
     };
 }
 
+/** What the cart holds for this vendor, without products that left the catalog since. */
+export function orderableItems(
+    cart: Cart | null,
+    vendorId: number | undefined,
+    products: OrderableProduct[],
+): CartItem[] {
+    const orderable = new Set(products.map((product) => product.id));
+
+    return cart && cart.vendor.id === vendorId
+        ? cart.items.filter((item) => orderable.has(item.product_id))
+        : [];
+}
+
 /**
  * The cart of one user, kept until the browser tab closes. Prices are never stored.
  *
- * Saves in the setter, not a watcher, because the cart is cleared after a quote is saved, when
+ * Saves in the setter, not a watcher, because the cart is cleared after a quote or order is saved, when
  * Inertia has already unmounted the page and stopped its watchers.
  */
 export function useDraftCart(userId: number): WritableComputedRef<Cart | null> {

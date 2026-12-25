@@ -13,8 +13,10 @@ const styles = {
 const messages = computed(() =>
     (['success', 'warning', 'error'] as const).flatMap((type) => {
         const text = page.props.flash[type];
+        const isListedBelow =
+            type === 'error' && page.props.flash.shortages.length > 0;
 
-        return text ? [{ type, text }] : [];
+        return text && !isListedBelow ? [{ type, text }] : [];
     }),
 );
 </script>
@@ -29,5 +31,24 @@ const messages = computed(() =>
         >
             {{ message.text }}
         </p>
+        <div
+            v-if="page.props.flash.shortages.length > 0"
+            class="mb-4 rounded-md border px-4 py-3 text-sm"
+            :class="styles.error"
+            data-testid="stock-shortage-alert"
+        >
+            <p class="font-semibold">Not enough stock</p>
+            <ul class="mt-1">
+                <li
+                    v-for="shortage in page.props.flash.shortages"
+                    :key="shortage.product_id"
+                    class="tabular-nums"
+                >
+                    <span class="font-mono text-xs">{{ shortage.sku }}</span>:
+                    {{ shortage.requested }} requested,
+                    {{ shortage.available }} available
+                </li>
+            </ul>
+        </div>
     </div>
 </template>

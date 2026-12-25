@@ -1,17 +1,38 @@
 <script setup lang="ts">
 import type { Tone } from '@/components/ToneBadge.vue';
 import ToneBadge from '@/components/ToneBadge.vue';
-import type { QuoteStatus } from '@/types/domain';
+import type {
+    InvoiceStatus,
+    OrderStatus,
+    QuoteStatus,
+    ReservationStatus,
+} from '@/types/domain';
 
-defineProps<{ status: QuoteStatus }>();
+type Status = QuoteStatus | OrderStatus | InvoiceStatus | ReservationStatus;
 
-const badges: Record<QuoteStatus, { label: string; tone: Tone }> = {
+defineProps<{ status: Status }>();
+
+const badges: Record<Status, { label: string; tone: Tone }> = {
     draft: { label: 'Draft', tone: 'amber' },
     submitted: { label: 'Submitted', tone: 'amber' },
     approved: { label: 'Approved', tone: 'blue' },
     rejected: { label: 'Rejected', tone: 'rose' },
     converted: { label: 'Converted', tone: 'emerald' },
     expired: { label: 'Expired', tone: 'neutral' },
+    pending_confirmation: { label: 'Pending Confirmation', tone: 'amber' },
+    confirmed: { label: 'Confirmed', tone: 'blue' },
+    partially_fulfilled: { label: 'Partially Fulfilled', tone: 'blue' },
+    fulfilled: { label: 'Fulfilled', tone: 'emerald' },
+    cancelled: { label: 'Cancelled', tone: 'rose' },
+    generating: { label: 'Generating', tone: 'amber' },
+    issued: { label: 'Issued', tone: 'blue' },
+    paid: { label: 'Paid', tone: 'emerald' },
+    overdue: { label: 'Overdue', tone: 'rose' },
+    void: { label: 'Void', tone: 'neutral' },
+    active: { label: 'Active', tone: 'amber' },
+    committed: { label: 'Committed', tone: 'blue' },
+    consumed: { label: 'Consumed', tone: 'emerald' },
+    released: { label: 'Released', tone: 'neutral' },
 };
 </script>
 

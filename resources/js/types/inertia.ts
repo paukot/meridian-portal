@@ -1,3 +1,5 @@
+import type { StockShortage } from '@/types/domain';
+
 export type UserRole = 'buyer' | 'vendor_manager' | 'finance_admin';
 
 export interface TenantSummary {
@@ -30,6 +32,7 @@ export interface SharedProps {
         success: string | null;
         error: string | null;
         warning: string | null;
+        shortages: StockShortage[];
     };
     demo: {
         enabled: boolean;
