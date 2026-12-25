@@ -35,6 +35,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // Only a reverse proxy can reach the app: Caddy in production, nginx in local development.
         $middleware->trustProxies(at: '*');
 
+        // Signs a session out once its account's password has changed.
+        $middleware->authenticateSessions();
+
         $middleware->web(append: [
             EnsureAccountIsActive::class,
             HandleInertiaRequests::class,

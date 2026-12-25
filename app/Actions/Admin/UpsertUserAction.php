@@ -19,17 +19,19 @@ class UpsertUserAction
      * Stores only the tenant that belongs to the role: a company for buyers, a vendor for vendor
      * managers, neither for finance admins.
      *
+     * @param  User|null  $actor  Null when an operator creates an account on the command line.
+     *
      * @throws ValidationException when admins would lock themselves out.
      */
-    public function execute(User $actor, UserData $data, ?User $user = null): User
+    public function execute(?User $actor, UserData $data, ?User $user = null): User
     {
-        if ($user?->is($actor) && (! $data->isActive || $data->role !== $actor->role)) {
+        if ($user?->is($actor) && (! $data->isActive || $data->role !== $actor?->role)) {
             throw ValidationException::withMessages([
                 $data->isActive ? 'role' : 'is_active' => 'You cannot change your own role or deactivate yourself.',
             ]);
         }
 
-        return DB::transaction(function () use ($actor, $data, $user): User {
+        $account = DB::transaction(function () use ($actor, $data, $user): User {
             $user ??= new User;
 
             $user->forceFill([
@@ -49,5 +51,12 @@ class UpsertUserAction
 
             return $user;
         });
+
+        // The signed-in model keeps the old password hash, which would end the admin's own session.
+        if ($actor !== null && $account->is($actor)) {
+            $actor->refresh();
+        }
+
+        return $account;
     }
 }
