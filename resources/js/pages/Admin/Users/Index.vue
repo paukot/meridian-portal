@@ -18,6 +18,7 @@ defineProps<{
         role: UserRole;
         organisation: string | null;
         is_active: boolean;
+        can_update: boolean;
     }>;
 }>();
 </script>
@@ -44,9 +45,19 @@ defineProps<{
         <tbody>
             <tr v-for="row in users.data" :key="row.id">
                 <td>
-                    <Link :href="edit.url(row.id)" :class="textLink">
+                    <Link
+                        v-if="row.can_update"
+                        :href="edit.url(row.id)"
+                        :class="textLink"
+                    >
                         {{ row.name }}
                     </Link>
+                    <template v-else>
+                        {{ row.name }}
+                        <span class="block text-xs text-slate-600">
+                            Demo account, cannot be changed
+                        </span>
+                    </template>
                 </td>
                 <td>{{ row.email }}</td>
                 <td>{{ roleLabels[row.role] }}</td>

@@ -18,7 +18,7 @@ use Inertia\Response;
 
 class UserController extends Controller
 {
-    public function index(): Response
+    public function index(#[CurrentUser] User $actor): Response
     {
         Gate::authorize('viewAny', User::class);
 
@@ -31,6 +31,7 @@ class UserController extends Controller
                 ->through(fn (User $account): array => [
                     ...$account->only(['id', 'name', 'email', 'role', 'is_active']),
                     'organisation' => $account->company->name ?? $account->vendor?->name,
+                    'can_update' => $actor->can('update', $account),
                 ]),
         ]);
     }

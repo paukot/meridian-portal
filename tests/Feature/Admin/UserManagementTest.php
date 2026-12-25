@@ -2,12 +2,15 @@
 
 declare(strict_types=1);
 
+use App\Enums\DemoPersona;
 use App\Enums\UserRole;
 use App\Models\AuditLog;
 use App\Models\Company;
 use App\Models\User;
 use App\Models\Vendor;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Hash;
+use Inertia\Testing\AssertableInertia;
 
 beforeEach(function (): void {
     $this->admin = User::factory()->financeAdmin()->create();
@@ -87,3 +90,26 @@ it('stops admins from locking themselves out', function (array $change, string $
 
     expect($this->admin->refresh()->only(['role', 'is_active']))->toBe(['role' => UserRole::FinanceAdmin, 'is_active' => true]);
 })->with([[['is_active' => false], 'is_active'], [['role' => 'buyer'], 'role']]);
+
+it('keeps demo accounts as seeded while demo mode is on', function (): void {
+    config(['meridian.demo_mode' => true]);
+    $persona = User::factory()->for($this->company)->create(['email' => DemoPersona::BuyerA->email()]);
+    $other = User::factory()->for($this->company)->create();
+
+    $this->get("/admin/users/{$persona->id}/edit")->assertForbidden();
+    $this->put("/admin/users/{$persona->id}", $this->input)->assertForbidden();
+    expect($persona->refresh()->email)->toBe(DemoPersona::BuyerA->email());
+
+    $this->get('/admin/users')->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('users.data', fn (Collection $users): bool => $users->firstWhere('id', $persona->id)['can_update'] === false
+            && $users->firstWhere('id', $other->id)['can_update'] === true));
+    $this->put("/admin/users/{$other->id}", $this->input)->assertSessionHasNoErrors()->assertRedirect('/admin/users');
+});
+
+it('treats the same accounts as ordinary users outside demo mode', function (): void {
+    $persona = User::factory()->for($this->company)->create(['email' => DemoPersona::BuyerA->email()]);
+
+    $this->put("/admin/users/{$persona->id}", $this->input)->assertSessionHasNoErrors();
+
+    expect($persona->refresh()->email)->toBe('nora@example.test');
+});

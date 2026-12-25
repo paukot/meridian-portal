@@ -14,6 +14,11 @@ enum DemoPersona: string
     case VendorManager = 'vendor_manager';
     case FinanceAdmin = 'finance_admin';
 
+    public static function ownsEmail(string $email): bool
+    {
+        return array_any(self::cases(), fn (self $persona): bool => $persona->email() === $email);
+    }
+
     public function email(): string
     {
         return match ($this) {
