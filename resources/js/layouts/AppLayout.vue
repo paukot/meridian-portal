@@ -1,11 +1,29 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { Activity, LayoutDashboard, LogOut } from '@lucide/vue';
+import {
+    Activity,
+    Building2,
+    LayoutDashboard,
+    LogOut,
+    Package,
+    ScrollText,
+    ShoppingCart,
+    Store,
+    Tags,
+    Users,
+} from '@lucide/vue';
 import type { Component } from 'vue';
 import { computed } from 'vue';
 import DemoBanner from '@/components/DemoBanner.vue';
 import FlashMessages from '@/components/FlashMessages.vue';
-import { dashboard, logout } from '@/routes';
+import { roleLabels } from '@/composables/roles';
+import { catalog, dashboard, logout } from '@/routes';
+import { auditLogs } from '@/routes/admin';
+import { index as companies } from '@/routes/admin/companies';
+import { index as users } from '@/routes/admin/users';
+import { index as vendors } from '@/routes/admin/vendors';
+import { index as priceLists } from '@/routes/vendor/price-lists';
+import { index as products } from '@/routes/vendor/products';
 import type { UserRole } from '@/types/inertia';
 
 interface NavigationItem {
@@ -26,6 +44,48 @@ const navigation: NavigationItem[] = [
         roles: ['buyer', 'vendor_manager', 'finance_admin'],
     },
     {
+        label: 'Catalog',
+        href: catalog.url(),
+        icon: ShoppingCart,
+        roles: ['buyer', 'vendor_manager'],
+    },
+    {
+        label: 'Products & stock',
+        href: products.url(),
+        icon: Package,
+        roles: ['vendor_manager'],
+    },
+    {
+        label: 'Price lists',
+        href: priceLists.url(),
+        icon: Tags,
+        roles: ['vendor_manager'],
+    },
+    {
+        label: 'Vendors',
+        href: vendors.url(),
+        icon: Store,
+        roles: ['finance_admin'],
+    },
+    {
+        label: 'Companies',
+        href: companies.url(),
+        icon: Building2,
+        roles: ['finance_admin'],
+    },
+    {
+        label: 'Users',
+        href: users.url(),
+        icon: Users,
+        roles: ['finance_admin'],
+    },
+    {
+        label: 'Audit log',
+        href: auditLogs.url(),
+        icon: ScrollText,
+        roles: ['finance_admin'],
+    },
+    {
         label: 'Horizon',
         href: '/horizon',
         icon: Activity,
@@ -33,12 +93,6 @@ const navigation: NavigationItem[] = [
         external: true,
     },
 ];
-
-const roleLabels: Record<UserRole, string> = {
-    buyer: 'Buyer',
-    vendor_manager: 'Vendor Manager',
-    finance_admin: 'Finance Admin',
-};
 
 const page = usePage();
 const user = computed(() => page.props.auth.user);
@@ -55,7 +109,9 @@ const linkClass =
     'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium';
 
 function isCurrent(item: NavigationItem): boolean {
-    return page.url.split('?')[0] === item.href;
+    const path = page.url.split('?')[0] ?? '';
+
+    return path === item.href || path.startsWith(`${item.href}/`);
 }
 </script>
 
@@ -73,7 +129,7 @@ function isCurrent(item: NavigationItem): boolean {
                     <p class="text-sm">{{ organisation }}</p>
                 </div>
 
-                <nav aria-label="Main" class="flex gap-1 lg:flex-col">
+                <nav aria-label="Main" class="flex flex-wrap gap-1 lg:flex-col">
                     <template v-for="item in visibleItems" :key="item.href">
                         <a
                             v-if="item.external"
