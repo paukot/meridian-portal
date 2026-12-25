@@ -17,8 +17,10 @@ class AuditLogger
     /**
      * Save a model and record `<type>.created` or `<type>.updated` with the fields that changed.
      * Saving without a change records nothing.
+     *
+     * @param  User|null  $actor  Null for work no signed-in user did.
      */
-    public function saveAndRecord(Model $model, User $actor): void
+    public function saveAndRecord(Model $model, ?User $actor): void
     {
         $isNew = ! $model->exists;
         $oldValues = [];

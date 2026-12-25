@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-25
 - **Supersedes:** None
-- **Amended:** 2026-12-25 — seeders must run without dev dependencies; the demo's pending order is held for 25 hours; the reset ends all sessions; visitors may start a reset themselves, at most once per 30 minutes; demo accounts are read-only.
+- **Amended:** 2026-12-25 — seeders must run without dev dependencies; the demo's pending order is held for 25 hours; the reset ends all sessions; visitors may start a reset themselves, at most once per 30 minutes; demo accounts are read-only; leaving demo mode in production deactivates the demo accounts.
 
 ## Context
 
@@ -20,7 +20,7 @@ Implement a dedicated, bounded **Portfolio Demo Mode** gated strictly by `config
 
 1. **Configuration Flags (`.env.docker.example`):**
    - `APP_DEMO_MODE=true` — Enables demo login panel, top demo banner, and nightly reset eligibility.
-   - `DEMO_RESET_ENABLED=true` — Allows toggling nightly reset independently of UI hints.
+   - `DEMO_RESET_ENABLED=true` — Turns on the nightly reset, and lets any signed-in demo visitor wipe the data with "Reset now", once per 30 minutes (item 5).
    - `DEMO_RESET_AT=03:30` — UTC time for daily scheduled reset via `routes/console.php`.
 2. **One-Click Role Switcher on `/login` (`POST /demo-login`):**
    - Registered/enabled **only** when `config('meridian.demo_mode') === true` (returns `404` when `APP_DEMO_MODE=false`).
@@ -36,7 +36,10 @@ Implement a dedicated, bounded **Portfolio Demo Mode** gated strictly by `config
    - A "Reset now" button in the demo banner runs the same `app:demo-reset` command. It needs a signed-in session, and returns `404` unless both `APP_DEMO_MODE` and `DEMO_RESET_ENABLED` are true.
    - One cooldown is shared by all visitors: one reset per 30 minutes (`meridian.demo_reset_cooldown_minutes`). The dialog says that everyone is logged out.
 6. **Read-Only Demo Accounts:** While demo mode is on, `UserPolicy::update` refuses changes to the four demo accounts, so a visitor signed in as Finance Admin cannot lock everyone else out. New users can still be created and edited.
-7. **Hard Security Boundary:**
+7. **Leaving Demo Mode:**
+   - The seeded accounts have a public password. In production with demo mode off, `app:bootstrap` (every container start) deactivates the four demo accounts and records it in the audit log.
+   - Accounts that visitors created, and the data they entered, are not touched. **The database must be emptied before real customers use the portal.** `app:create-admin` then creates the first finance admin.
+8. **Hard Security Boundary:**
    - `APP_DEMO_MODE=true` **never** registers `/api/testing/*` routes (which remain strictly gated on `app()->environment('testing')`).
    - `POST /demo-login` cannot sign in to accounts outside the demo list. The only destructive demo route is `POST /demo-reset`, which can only restore the seeded demo data.
    - `compose.testing.yml` always forces `APP_DEMO_MODE=false` so E2E tests test real authentication flows without demo banners interfering.

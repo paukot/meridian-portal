@@ -95,7 +95,7 @@ class LinePricer
     {
         foreach ([$company, $vendor] as $party) {
             if (! $party->is_active) {
-                throw new PartyInactiveException($party->name);
+                throw new PartyInactiveException;
             }
         }
 

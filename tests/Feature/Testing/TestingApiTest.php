@@ -189,8 +189,9 @@ it('seeds documents only company A can open', function (): void {
     ];
 
     foreach ($urls as $url) {
-        $this->actingAs(persona(DemoPersona::BuyerA))->get($url)->assertOk();
-        $this->actingAs(persona(DemoPersona::BuyerB))->get($url)->assertNotFound();
+        // Each buyer needs an own session: one that holds the other's password hash is signed out.
+        $this->flushSession()->actingAs(persona(DemoPersona::BuyerA))->get($url)->assertOk();
+        $this->flushSession()->actingAs(persona(DemoPersona::BuyerB))->get($url)->assertNotFound();
     }
 });
 
