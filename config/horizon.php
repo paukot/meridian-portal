@@ -99,7 +99,10 @@ return [
     */
 
     'waits' => [
+        'redis:invoices' => 60,
         'redis:default' => 60,
+        'redis:notifications' => 120,
+        'redis:imports' => 300,
     ],
 
     /*
@@ -196,20 +199,25 @@ return [
     | in all environments. These supervisors and settings handle all your
     | queued jobs and will be provisioned by Horizon during deployment.
     |
+    | Balancing is off because it would work on every queue at once. Without it
+    | each worker empties the queues in the order listed, so a large import never
+    | delays an invoice. The timeout must stay above the longest job (120 seconds)
+    | and below "retry_after" in config/queue.php.
+    |
     */
 
     'defaults' => [
         'supervisor-1' => [
             'connection' => 'redis',
-            'queue' => ['default'],
-            'balance' => 'auto',
-            'autoScalingStrategy' => 'time',
+            'queue' => ['invoices', 'default', 'notifications', 'imports'],
+            'balance' => false,
             'maxProcesses' => 1,
             'maxTime' => 0,
             'maxJobs' => 0,
             'memory' => 128,
             'tries' => 1,
-            'timeout' => 60,
+            'timeout' => 130,
+            'sleep' => 1,
             'nice' => 0,
         ],
     ],
@@ -217,15 +225,13 @@ return [
     'environments' => [
         'production' => [
             'supervisor-1' => [
-                'maxProcesses' => 10,
-                'balanceMaxShift' => 1,
-                'balanceCooldown' => 3,
+                'maxProcesses' => 2,
             ],
         ],
 
         'local' => [
             'supervisor-1' => [
-                'maxProcesses' => 3,
+                'maxProcesses' => 2,
             ],
         ],
     ],

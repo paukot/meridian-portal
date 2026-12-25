@@ -12,4 +12,8 @@ Artisan::command('inspire', function () {
 
 Schedule::command('quotes:expire')->everyMinute()->withoutOverlapping(10);
 Schedule::command('reservations:expire')->everyMinute()->withoutOverlapping(10);
+Schedule::command('horizon:snapshot')->everyFiveMinutes();
+Schedule::command('invoices:mark-overdue')->dailyAt('01:00');
 Schedule::command('idempotency:prune')->dailyAt('02:00');
+Schedule::command('queue:prune-batches --hours=72 --unfinished=72')->dailyAt('02:30');
+Schedule::command('queue:prune-failed --hours=336')->dailyAt('02:30');
