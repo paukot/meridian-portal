@@ -32,6 +32,9 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Only a reverse proxy can reach the app: Caddy in production, nginx in local development.
+        $middleware->trustProxies(at: '*');
+
         $middleware->web(append: [
             EnsureAccountIsActive::class,
             HandleInertiaRequests::class,
