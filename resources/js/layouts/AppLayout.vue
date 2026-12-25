@@ -2,12 +2,15 @@
 import { Link, usePage } from '@inertiajs/vue3';
 import {
     Activity,
+    Bell,
     Building2,
     CreditCard,
     FileText,
+    FileUp,
     LayoutDashboard,
     LogOut,
     Package,
+    Receipt,
     ScrollText,
     ShoppingCart,
     Store,
@@ -19,12 +22,16 @@ import type { Component } from 'vue';
 import { computed } from 'vue';
 import DemoBanner from '@/components/DemoBanner.vue';
 import FlashMessages from '@/components/FlashMessages.vue';
+import NotificationBell from '@/components/NotificationBell.vue';
 import { roleLabels } from '@/composables/roles';
 import { catalog, checkout, dashboard, logout } from '@/routes';
 import { auditLogs } from '@/routes/admin';
 import { index as companies } from '@/routes/admin/companies';
 import { index as users } from '@/routes/admin/users';
 import { index as vendors } from '@/routes/admin/vendors';
+import { index as bulkImports } from '@/routes/bulk-imports';
+import { index as invoices } from '@/routes/invoices';
+import { index as notifications } from '@/routes/notifications';
 import { index as orders } from '@/routes/orders';
 import { index as quotes } from '@/routes/quotes';
 import { index as priceLists } from '@/routes/vendor/price-lists';
@@ -73,6 +80,18 @@ const navigation: NavigationItem[] = [
         roles: ['buyer', 'vendor_manager', 'finance_admin'],
     },
     {
+        label: 'Bulk CSV imports',
+        href: bulkImports.url(),
+        icon: FileUp,
+        roles: ['buyer'],
+    },
+    {
+        label: 'Invoices',
+        href: invoices.url(),
+        icon: Receipt,
+        roles: ['buyer', 'vendor_manager', 'finance_admin'],
+    },
+    {
         label: 'Products & stock',
         href: products.url(),
         icon: Package,
@@ -107,6 +126,12 @@ const navigation: NavigationItem[] = [
         href: auditLogs.url(),
         icon: ScrollText,
         roles: ['finance_admin'],
+    },
+    {
+        label: 'Notifications',
+        href: notifications.url(),
+        icon: Bell,
+        roles: ['buyer', 'vendor_manager', 'finance_admin'],
     },
     {
         label: 'Horizon',
@@ -213,7 +238,10 @@ function isCurrent(item: NavigationItem): boolean {
                 </div>
             </aside>
 
-            <main class="min-w-0 flex-1 p-4 lg:p-8">
+            <main class="min-w-0 flex-1 p-4 lg:px-8 lg:pt-4 lg:pb-8">
+                <div v-if="user" class="mb-2 flex justify-end">
+                    <NotificationBell />
+                </div>
                 <FlashMessages />
                 <slot />
             </main>

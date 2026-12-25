@@ -2,13 +2,21 @@
 import type { Tone } from '@/components/ToneBadge.vue';
 import ToneBadge from '@/components/ToneBadge.vue';
 import type {
+    BulkImportRowStatus,
+    BulkImportStatus,
     InvoiceStatus,
     OrderStatus,
     QuoteStatus,
     ReservationStatus,
 } from '@/types/domain';
 
-type Status = QuoteStatus | OrderStatus | InvoiceStatus | ReservationStatus;
+type Status =
+    | QuoteStatus
+    | OrderStatus
+    | InvoiceStatus
+    | ReservationStatus
+    | BulkImportStatus
+    | BulkImportRowStatus;
 
 defineProps<{ status: Status }>();
 
@@ -33,6 +41,16 @@ const badges: Record<Status, { label: string; tone: Tone }> = {
     committed: { label: 'Committed', tone: 'blue' },
     consumed: { label: 'Consumed', tone: 'emerald' },
     released: { label: 'Released', tone: 'neutral' },
+    pending: { label: 'Pending', tone: 'amber' },
+    processing: { label: 'Processing', tone: 'amber' },
+    completed: { label: 'Completed', tone: 'emerald' },
+    completed_with_warnings: {
+        label: 'Completed with warnings',
+        tone: 'blue',
+    },
+    failed: { label: 'Failed', tone: 'rose' },
+    valid: { label: 'Valid', tone: 'emerald' },
+    invalid: { label: 'Invalid', tone: 'rose' },
 };
 </script>
 

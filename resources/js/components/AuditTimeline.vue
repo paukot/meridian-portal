@@ -17,6 +17,11 @@ const labels: Partial<Record<string, string>> = {
     'order.confirmed': 'Confirmed',
     'order.status_changed': 'Shipped',
     'order.cancelled': 'Cancelled',
+    'invoice.created': 'Created',
+    'invoice.issued': 'Issued',
+    'invoice.marked_paid': 'Marked as paid',
+    'invoice.marked_overdue': 'Overdue',
+    'invoice.voided': 'Voided',
     'order.reservation_expired': 'Expired, not confirmed in time',
 };
 </script>

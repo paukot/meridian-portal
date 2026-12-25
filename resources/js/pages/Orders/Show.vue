@@ -18,7 +18,9 @@ import PricingSourceBadge from '@/components/PricingSourceBadge.vue';
 import ShipmentDialog from '@/components/ShipmentDialog.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { formatDate, formatDateTime } from '@/composables/dates';
+import { usePolling } from '@/composables/polling';
 import { useMoney } from '@/composables/useMoney';
+import { download, show as showInvoice } from '@/routes/invoices';
 import { cancel, confirm } from '@/routes/orders';
 import { show as showQuote } from '@/routes/quotes';
 import type {
@@ -61,10 +63,12 @@ const props = defineProps<{
             reservation_status: ReservationStatus | null;
         }[];
         invoice: {
+            id: number;
             invoice_number: string;
             status: InvoiceStatus;
             total_cents: number;
             due_at: string | null;
+            has_pdf: boolean;
         } | null;
         shipments: {
             id: number;
@@ -87,6 +91,11 @@ const isConfirming = ref(false);
 const isCancelOpen = ref(false);
 const isShipOpen = ref(false);
 const cancellation = useForm({ cancellation_reason: '' });
+
+usePolling(
+    ['order', 'can', 'timeline'],
+    () => props.order.invoice?.status === 'generating',
+);
 
 const openItems = computed(() =>
     props.order.items
@@ -307,7 +316,11 @@ function cancelOrder(): void {
             >
                 <div class="flex items-start justify-between gap-3">
                     <h2 class="font-semibold">
-                        Invoice {{ order.invoice.invoice_number }}
+                        <Link
+                            :href="showInvoice.url(order.invoice.id)"
+                            :class="textLink"
+                            >Invoice {{ order.invoice.invoice_number }}</Link
+                        >
                     </h2>
                     <StatusBadge
                         :status="order.invoice.status"
@@ -322,6 +335,21 @@ function cancelOrder(): void {
                             : ''
                     }}
                 </p>
+                <p
+                    v-if="order.invoice.status === 'generating'"
+                    class="mt-3 text-slate-600"
+                    role="status"
+                >
+                    Preparing the PDF…
+                </p>
+                <a
+                    v-else-if="order.invoice.has_pdf"
+                    :href="download.url(order.invoice.id)"
+                    :class="secondaryButton"
+                    class="mt-3"
+                    data-testid="invoice-download-btn"
+                    >Download PDF</a
+                >
             </section>
             <AuditTimeline :entries="timeline" />
         </div>

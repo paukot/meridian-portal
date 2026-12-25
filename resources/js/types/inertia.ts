@@ -1,4 +1,4 @@
-import type { StockShortage } from '@/types/domain';
+import type { PortalNotification, StockShortage } from '@/types/domain';
 
 export type UserRole = 'buyer' | 'vendor_manager' | 'finance_admin';
 
@@ -34,6 +34,9 @@ export interface SharedProps {
         warning: string | null;
         shortages: StockShortage[];
     };
+    notifications: { unreadCount: number };
+    /** Only present after the bell asked for it. */
+    latestNotifications?: PortalNotification[];
     demo: {
         enabled: boolean;
         resetEnabled: boolean;

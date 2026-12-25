@@ -47,6 +47,15 @@ export type InvoiceStatus =
     | 'overdue'
     | 'void';
 
+export type BulkImportStatus =
+    | 'pending'
+    | 'processing'
+    | 'completed'
+    | 'completed_with_warnings'
+    | 'failed';
+
+export type BulkImportRowStatus = 'valid' | 'invalid';
+
 export type ReservationStatus =
     | 'active'
     | 'committed'
@@ -89,5 +98,19 @@ export interface TimelineEntry {
     event: string;
     /** Null for work done by the system. */
     actor: string | null;
+    created_at: string;
+}
+
+/** Mirrors App\Notifications\PortalNotification::toArray(). */
+export interface PortalNotification {
+    id: string;
+    event: string;
+    title: string;
+    body: string;
+    entity_type: string;
+    entity_id: number;
+    action_url: string;
+    download_url?: string;
+    read_at: string | null;
     created_at: string;
 }

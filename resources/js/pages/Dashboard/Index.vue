@@ -5,10 +5,19 @@ import { textLink } from '@/components/controls';
 import CreditExposureBar from '@/components/CreditExposureBar.vue';
 import DataTable from '@/components/DataTable.vue';
 import ExpiryCountdown from '@/components/ExpiryCountdown.vue';
+import { formatDateTime } from '@/composables/dates';
 import { useMoney } from '@/composables/useMoney';
+import { auditLogs } from '@/routes/admin';
+import { edit as editCompany } from '@/routes/admin/companies';
+import { index as invoices } from '@/routes/invoices';
 import { index as orders, show as showOrder } from '@/routes/orders';
 import { index as quotes } from '@/routes/quotes';
-import type { CreditExposure, OrderStatus, QuoteStatus } from '@/types/domain';
+import type {
+    CreditExposure,
+    InvoiceStatus,
+    OrderStatus,
+    QuoteStatus,
+} from '@/types/domain';
 
 const props = defineProps<{
     company: {
@@ -26,6 +35,7 @@ const props = defineProps<{
     credit: CreditExposure | null;
     quoteCounts: Partial<Record<QuoteStatus, number>> | null;
     orderCounts: Partial<Record<OrderStatus, number>> | null;
+    invoiceCounts: Partial<Record<InvoiceStatus, number>> | null;
     /** Null unless the user works for a vendor. */
     awaitingOrders:
         | {
@@ -41,6 +51,29 @@ const props = defineProps<{
         | { id: number; sku: string; name: string; available: number }[]
         | null;
     activeTotals: { vendors: number; companies: number; users: number } | null;
+    /** The rest is null unless the user is a finance admin. */
+    billing:
+        | { currency: string; billed_cents: number; overdue_cents: number }[]
+        | null;
+    nearCreditLimit:
+        | {
+              id: number;
+              name: string;
+              currency: string;
+              credit_limit_cents: number;
+              exposure_cents: number;
+          }[]
+        | null;
+    recentEvents:
+        | {
+              id: number;
+              event: string;
+              auditable_type: string;
+              auditable_id: number;
+              actor: string | null;
+              created_at: string;
+          }[]
+        | null;
 }>();
 
 const { formatBps, formatMoney } = useMoney();
@@ -71,6 +104,14 @@ function ordersWith(status: OrderStatus, label: string): Fact {
     };
 }
 
+function invoicesWith(status: InvoiceStatus, label: string): Fact {
+    return {
+        label,
+        value: String(props.invoiceCounts?.[status] ?? 0),
+        href: invoices.url({ query: { status } }),
+    };
+}
+
 /** Work first, then the terms of the account. */
 const factRows = computed<Fact[][]>(() => {
     const { company, vendor, activeTotals } = props;
@@ -84,6 +125,8 @@ const factRows = computed<Fact[][]>(() => {
                 ordersWith('confirmed', 'Confirmed orders'),
             ],
             [
+                invoicesWith('issued', 'Unpaid invoices'),
+                invoicesWith('overdue', 'Overdue invoices'),
                 {
                     label: 'Quote approval',
                     value: company.auto_approve_within_credit
@@ -129,6 +172,18 @@ const factRows = computed<Fact[][]>(() => {
                 },
                 { label: 'Active users', value: String(activeTotals.users) },
             ],
+            ...(props.billing ?? []).map((totals) => [
+                {
+                    label: `Billed in ${totals.currency}`,
+                    value: formatMoney(totals.billed_cents, totals.currency),
+                    href: invoices.url(),
+                },
+                {
+                    label: `Overdue in ${totals.currency}`,
+                    value: formatMoney(totals.overdue_cents, totals.currency),
+                    href: invoices.url({ query: { status: 'overdue' } }),
+                },
+            ]),
         ];
     }
 
@@ -232,6 +287,80 @@ const factRows = computed<Fact[][]>(() => {
                         </td>
                         <td class="text-right tabular-nums">
                             {{ product.available }}
+                        </td>
+                    </tr>
+                </tbody>
+            </DataTable>
+        </section>
+    </div>
+
+    <div
+        v-if="nearCreditLimit && recentEvents"
+        class="mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+    >
+        <section>
+            <h2 class="mb-3 font-semibold">Close to the credit limit</h2>
+            <DataTable
+                caption="Companies close to their credit limit"
+                :is-empty="nearCreditLimit.length === 0"
+                empty-text="No company has used most of its credit."
+            >
+                <thead>
+                    <tr>
+                        <th scope="col">Company</th>
+                        <th scope="col" class="text-right">Used</th>
+                        <th scope="col" class="text-right">Limit</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="row in nearCreditLimit" :key="row.id">
+                        <td>
+                            <Link
+                                :href="editCompany.url(row.id)"
+                                :class="textLink"
+                                >{{ row.name }}</Link
+                            >
+                        </td>
+                        <td class="text-right tabular-nums">
+                            {{ formatMoney(row.exposure_cents, row.currency) }}
+                        </td>
+                        <td class="text-right tabular-nums">
+                            {{
+                                formatMoney(
+                                    row.credit_limit_cents,
+                                    row.currency,
+                                )
+                            }}
+                        </td>
+                    </tr>
+                </tbody>
+            </DataTable>
+        </section>
+        <section>
+            <div class="mb-3 flex items-baseline justify-between gap-4">
+                <h2 class="font-semibold">Recent audit events</h2>
+                <Link :href="auditLogs.url()" :class="textLink" class="text-sm"
+                    >Open audit log</Link
+                >
+            </div>
+            <DataTable
+                caption="Recent audit events"
+                :is-empty="recentEvents.length === 0"
+                empty-text="Nothing has happened yet."
+            >
+                <thead>
+                    <tr>
+                        <th scope="col">Event</th>
+                        <th scope="col">Actor</th>
+                        <th scope="col">Time (UTC)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="event in recentEvents" :key="event.id">
+                        <td class="font-mono text-xs">{{ event.event }}</td>
+                        <td>{{ event.actor ?? 'System' }}</td>
+                        <td class="whitespace-nowrap tabular-nums">
+                            {{ formatDateTime(event.created_at) }}
                         </td>
                     </tr>
                 </tbody>
