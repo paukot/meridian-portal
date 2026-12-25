@@ -29,8 +29,8 @@ class CheckoutController extends Controller
         return Inertia::render('Checkout/Index', [
             'vendors' => $vendors->map(fn (Vendor $vendor): array => $vendor->only(['id', 'name'])),
             'vendor' => $vendor?->only(['id', 'name', 'currency', 'default_tax_rate_bps']),
-            'products' => fn () => $vendor === null ? [] : $catalog->products($company, $vendor),
-            'credit' => fn (): array => $creditExposure->forCompany($company)->toArray(),
+            'products' => $vendor === null ? [] : $catalog->products($company, $vendor),
+            'credit' => $creditExposure->forCompany($company)->toArray(),
             'holdMinutes' => config()->integer('meridian.reservation_minutes'),
         ]);
     }

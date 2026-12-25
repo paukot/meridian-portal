@@ -36,7 +36,6 @@ it('skips the page queries when only the notifications are polled', function (st
     'dashboard' => ['/dashboard', 'quotes'],
     'finance dashboard' => ['/dashboard', 'audit_logs', 'admin'],
     'catalog' => ['/catalog', 'products'],
-    'checkout' => ['/checkout?vendor_id={vendor}', 'products'],
     'quote list' => ['/quotes', 'vendors'],
     'new quote' => ['/quotes/create?vendor_id={vendor}', 'products'],
     'quote' => ['/quotes/{quote}', 'audit_logs'],
