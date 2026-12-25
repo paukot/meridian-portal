@@ -12,6 +12,14 @@
 /.gemini
 /.junie
 /.kiro
+/.github/skills
+/.github/copilot-instructions.md
+/.mcp.json
+/AGENTS.md
+/CLAUDE.md
+/GEMINI.md
+/boost.json
+/opencode.json
 /.idea
 /.nova
 /.phpunit.cache
