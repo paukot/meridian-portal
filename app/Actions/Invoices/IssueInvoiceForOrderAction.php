@@ -6,6 +6,7 @@ namespace App\Actions\Invoices;
 
 use App\Contracts\DocumentNumberGenerator;
 use App\Enums\InvoiceStatus;
+use App\Jobs\GenerateInvoicePdfJob;
 use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\User;
@@ -21,6 +22,7 @@ class IssueInvoiceForOrderAction
     /**
      * Create the invoice of an order, waiting for its PDF. Call it inside the transaction that
      * confirms the order, so credit exposure counts the order exactly once (ADR-010).
+     * The PDF job starts once that transaction commits.
      */
     public function createPending(User $actor, Order $order): Invoice
     {
@@ -36,6 +38,8 @@ class IssueInvoiceForOrderAction
             'status' => $invoice->status->value,
             'total_cents' => $invoice->total_cents,
         ], ['order' => $order->number]);
+
+        GenerateInvoicePdfJob::dispatch($invoice);
 
         return $invoice;
     }

@@ -39,7 +39,7 @@ class InvoiceFactory extends Factory
     {
         return $this->state([
             'status' => InvoiceStatus::Issued,
-            'pdf_path' => fn (array $attributes): string => "invoices/{$attributes['invoice_number']}.pdf",
+            'pdf_path' => fn (array $attributes): string => "invoices/{$attributes['vendor_id']}/{$attributes['invoice_number']}.pdf",
             'issued_at' => now(),
             'due_at' => now()->addDays(30),
         ]);

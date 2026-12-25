@@ -29,6 +29,16 @@ enum InvoiceStatus: string
         };
     }
 
+    /**
+     * What a company still owes, including invoices whose PDF is not ready.
+     *
+     * @return list<self>
+     */
+    public static function unpaid(): array
+    {
+        return [self::Generating, self::Issued, self::Overdue];
+    }
+
     public static function subject(): string
     {
         return 'invoice';

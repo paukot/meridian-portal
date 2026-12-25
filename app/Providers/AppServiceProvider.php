@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Contracts\DocumentNumberGenerator;
+use App\Contracts\InvoicePdfRenderer;
 use App\Models\BulkImport;
 use App\Models\Company;
 use App\Models\Invoice;
@@ -15,6 +16,7 @@ use App\Models\Quote;
 use App\Models\Shipment;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Services\DompdfInvoiceRenderer;
 use App\Services\SequenceDocumentNumberGenerator;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\ServiceProvider;
@@ -27,6 +29,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(DocumentNumberGenerator::class, SequenceDocumentNumberGenerator::class);
+        $this->app->bind(InvoicePdfRenderer::class, DompdfInvoiceRenderer::class);
     }
 
     /**

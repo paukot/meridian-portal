@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\InvoiceStatus;
+use App\Enums\UserRole;
 use App\Models\Concerns\BelongsToCompany;
 use App\Models\Concerns\BelongsToVendor;
+use App\Models\Concerns\HasAuditTrail;
 use Carbon\CarbonInterface;
 use Database\Factories\InvoiceFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -59,7 +63,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class Invoice extends Model
 {
     /** @use HasFactory<InvoiceFactory> */
-    use BelongsToCompany, BelongsToVendor, HasFactory;
+    use BelongsToCompany, BelongsToVendor, HasAuditTrail, HasFactory;
 
     /**
      * @return BelongsTo<Order, $this>
@@ -67,6 +71,36 @@ class Invoice extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
+    }
+
+    /**
+     * Invoices the user may see in lists. InvoicePolicy::view applies the same rule to one invoice.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function visibleTo(Builder $query, User $user): void
+    {
+        match ($user->role) {
+            UserRole::Buyer => $query->forCompany((int) $user->company_id),
+            UserRole::VendorManager => $query->forVendor((int) $user->vendor_id),
+            UserRole::FinanceAdmin => $query,
+        };
+    }
+
+    /**
+     * Match part of the invoice or order number, ignoring case.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function search(Builder $query, string $term): void
+    {
+        $pattern = '%'.addcslashes($term, '%_\\').'%';
+
+        $query->where(fn (Builder $query) => $query
+            ->whereLike($this->qualifyColumn('invoice_number'), $pattern)
+            ->orWhereHas('order', fn (Builder $order) => $order->whereLike('number', $pattern)));
     }
 
     /**
