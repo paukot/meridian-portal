@@ -92,7 +92,7 @@ class UpsertPriceListAction
 
         $priceList->items()->whereNotIn('product_id', array_keys($unitPrices))->delete();
 
-        foreach ($unitPrices as $productId => $unitPriceCents) {
+        foreach (array_diff_assoc($unitPrices, $previous) as $productId => $unitPriceCents) {
             $priceList->items()->updateOrCreate(
                 ['product_id' => $productId],
                 ['unit_price_cents' => $unitPriceCents],
