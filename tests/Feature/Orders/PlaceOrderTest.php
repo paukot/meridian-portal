@@ -16,6 +16,8 @@ use App\Models\StockReservation;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\VolumeTier;
+use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia;
 
 beforeEach(function (): void {
     $this->freezeSecond();
@@ -196,3 +198,23 @@ it('shows the checkout with the vendor, prices and credit', function (): void {
         ->where('holdMinutes', 30));
     $this->get("/checkout?vendor_id={$otherCurrency->id}")->assertInertia(fn ($page) => $page->where('vendor', null)->where('products', []));
 });
+
+it('shows the credit that auto-approved quotes already use at checkout', function (): void {
+    $this->company->update(['credit_limit_cents' => 2_000]);
+    Quote::factory()->approved()->for($this->company)->create(['auto_approved' => true, 'reviewed_by' => null, 'total_cents' => 900]);
+
+    $this->get('/checkout')->assertInertia(fn (AssertableInertia $page) => $page->where('credit.available_cents', 1_100));
+});
+
+it('skips the queries of checkout props a partial reload did not ask for', function (string $prop, string $skippedTable): void {
+    $this->get("/checkout?vendor_id={$this->vendor->id}")->assertInertia(function (AssertableInertia $page) use ($prop, $skippedTable): void {
+        DB::enableQueryLog();
+
+        $page->reloadOnly($prop, fn (AssertableInertia $reload) => $reload->has($prop));
+
+        expect(implode(' ', array_column(DB::getQueryLog(), 'query')))->not->toContain("from \"{$skippedTable}\"");
+    });
+})->with([
+    'the credit alone' => ['credit', 'products'],
+    'the products alone' => ['products', 'invoices'],
+]);
