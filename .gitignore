@@ -15,6 +15,10 @@
 /.idea
 /.nova
 /.phpunit.cache
+/.deploy.env
+/.deploy.lock
+/backups
+/certs
 /.vscode
 /.zed
 /auth.json
