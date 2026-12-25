@@ -81,6 +81,14 @@ it('throws the file away when the invoice was voided during rendering', function
         ->and(Storage::disk('local')->allFiles())->toBe([]);
 });
 
+it('fails and stays in generating when the file cannot be written', function (): void {
+    Storage::shouldReceive('disk->put')->once()->andReturnFalse();
+
+    expect(fn () => GenerateInvoicePdfJob::dispatchSync($this->invoice))->toThrow(RuntimeException::class, 'Could not store the PDF')
+        ->and($this->invoice->refresh()->status)->toBe(InvoiceStatus::Generating)
+        ->and($this->invoice->pdf_path)->toBeNull();
+});
+
 it('keeps the issued file and dates when the job runs twice', function (): void {
     GenerateInvoicePdfJob::dispatch($this->invoice);
     $issued = $this->invoice->refresh()->getAttributes();

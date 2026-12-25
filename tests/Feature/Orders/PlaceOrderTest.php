@@ -98,6 +98,12 @@ it('sells units again as soon as their hold runs out, before the scheduler ran',
     $this->postJson('/orders', ($this->payload)(10))->assertStatus($status);
 })->with(['still held' => [1, 422], 'just expired' => [0, 201]]);
 
+it('counts only the unshipped units of a partly consumed reservation', function (int $quantity, int $status): void {
+    StockReservation::factory()->committed()->for($this->product)->create(['quantity' => 8, 'consumed_quantity' => 3]);
+
+    $this->postJson('/orders', ($this->payload)($quantity))->assertStatus($status);
+})->with(['the five free units' => [5, 201], 'one more' => [6, 422]]);
+
 it('never lets a direct order go over the credit limit', function (int $limit, int $status): void {
     $this->company->update(['credit_limit_cents' => $limit]);
     Order::factory()->for($this->company)->create(['total_cents' => 5_000]);

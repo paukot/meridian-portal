@@ -2,10 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Actions\Catalog\AdjustProductStockAction;
+use App\Actions\Orders\CancelOrderAction;
 use App\Actions\Orders\ConfirmOrderAction;
 use App\Actions\Orders\ConvertQuoteToOrderAction;
 use App\Actions\Orders\PlaceDirectOrderAction;
 use App\Data\RequestedLinesData;
+use App\Enums\InvoiceStatus;
+use App\Enums\OrderStatus;
 use App\Exceptions\CreditLimitExceededException;
 use App\Exceptions\InsufficientStockException;
 use App\Exceptions\InvalidStateTransitionException;
@@ -18,15 +22,17 @@ use App\Models\QuoteItem;
 use App\Models\User;
 use App\Models\Vendor;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
- * Run each attempt in its own process and database connection. The products stay locked until
- * every attempt, started in the given order, waits for a lock, so they always overlap.
+ * Run each attempt in its own process and database connection. The products, or the rows the
+ * closure locks, stay locked until every attempt, started in the given order, waits for a lock,
+ * so they always overlap.
  *
- * @param  list<int>  $lockedProductIds
+ * @param  list<int>|Closure  $lock
  * @return list<string> 'ok' or the class of the exception, per attempt.
  */
-function race(array $lockedProductIds, Closure ...$attempts): array
+function race(array|Closure $lock, Closure ...$attempts): array
 {
     $directory = sys_get_temp_dir().'/race-'.bin2hex(random_bytes(6));
     mkdir($directory);
@@ -65,8 +71,8 @@ function race(array $lockedProductIds, Closure ...$attempts): array
 
     $everyoneWaited = true;
 
-    DB::transaction(function () use ($lockedProductIds, $children, $directory, $waitFor, &$everyoneWaited): void {
-        Product::query()->lockedForStock($lockedProductIds)->get();
+    DB::transaction(function () use ($lock, $children, $directory, $waitFor, &$everyoneWaited): void {
+        $lock instanceof Closure ? $lock() : Product::query()->lockedForStock($lock)->get();
         $countWaiting = function (): int {
             DB::select('select pg_stat_clear_snapshot()');
 
@@ -175,3 +181,43 @@ it('converts a quote once when two colleagues click at the same time', function 
     expect(race([$this->first->id], $convert('a'), $convert('b')))->toBe(['ok', InvalidStateTransitionException::class])
         ->and(Order::query()->count())->toBe(1);
 });
+
+it('leaves no invoice or stock behind when a vendor confirms as the buyer cancels', function (array $sequence, array $expected): void {
+    $buyer = ($this->buyer)();
+    $manager = User::factory()->vendorManager($this->vendor)->create();
+    $order = ($this->place)($buyer, [$this->first->id => 1], 'a')();
+    $attempts = [
+        'confirm' => fn () => app(ConfirmOrderAction::class)->execute($manager, $order),
+        'cancel' => fn () => app(CancelOrderAction::class)->execute($buyer, $order, null),
+    ];
+
+    $results = race(
+        fn () => Order::query()->lockForUpdate()->findOrFail($order->id),
+        ...array_map(fn (string $name): Closure => $attempts[$name], $sequence),
+    );
+
+    expect($results)->toBe($expected)
+        ->and($order->refresh()->status)->toBe(OrderStatus::Cancelled)
+        ->and(Invoice::query()->where('status', '!=', InvoiceStatus::Void)->count())->toBe(0)
+        ->and($this->first->heldQuantity())->toBe(0);
+})->with([
+    'confirm first' => [['confirm', 'cancel'], ['ok', 'ok']],
+    'cancel first' => [['cancel', 'confirm'], ['ok', InvalidStateTransitionException::class]],
+]);
+
+it('never holds more units than the stock when it is adjusted during a checkout', function (array $sequence, array $expected, int $stock, int $held): void {
+    $manager = User::factory()->vendorManager($this->vendor)->create();
+    $attempts = [
+        'order' => ($this->place)(($this->buyer)(), [$this->first->id => 4], 'a'),
+        'adjust' => fn () => app(AdjustProductStockAction::class)->execute($manager, $this->first, 3, 'Stock count'),
+    ];
+
+    $results = race([$this->first->id], ...array_map(fn (string $name): Closure => $attempts[$name], $sequence));
+
+    expect($results)->toBe($expected)
+        ->and($this->first->refresh()->stock_on_hand)->toBe($stock)
+        ->and($this->first->heldQuantity())->toBe($held);
+})->with([
+    'order first' => [['order', 'adjust'], ['ok', ValidationException::class], 5, 4],
+    'adjustment first' => [['adjust', 'order'], ['ok', InsufficientStockException::class], 3, 0],
+]);
