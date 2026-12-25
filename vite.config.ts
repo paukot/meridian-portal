@@ -82,6 +82,7 @@ export default defineConfig({
             '*.json',
             '*.md',
             '*.yaml',
+            '*.yml',
             'docs/**',
             'public/**',
             'resources/views/**',

@@ -1,0 +1,128 @@
+# The stack meridian-portal-e2e tests against (ADR-008, ADR-012). Everything in it is disposable:
+# the database lives in memory and /api/testing/reset wipes all data. Never run it on a server.
+#
+#   docker compose -f compose.testing.yml up -d --wait
+#
+# Set E2E_PORT when 8080 is taken, and APP_IMAGE and APP_TAG to test an image from the registry.
+name: meridian-portal-testing
+
+x-app: &app
+    image: ${APP_IMAGE:-meridian-portal-app}:${APP_TAG:-testing}
+    volumes:
+        - storage:/var/www/html/storage
+    networks:
+        - testing
+
+x-app-environment: &app-environment
+    APP_NAME: Meridian B2B
+    APP_ENV: testing
+    APP_DEBUG: 'false'
+    # Not a secret: it only protects throwaway test sessions.
+    APP_KEY: base64:bWVyaWRpYW4tcG9ydGFsLWUyZS10ZXN0aW5nLWtleSE=
+    APP_URL: http://127.0.0.1:${E2E_PORT:-8080}
+    APP_DEMO_MODE: 'false'
+    TESTING_SECRET: ${TESTING_SECRET:-local-e2e-secret}
+    BCRYPT_ROUNDS: '4'
+
+    DB_CONNECTION: pgsql
+    DB_HOST: postgres
+    DB_PORT: '5432'
+    DB_DATABASE: meridian_portal
+    DB_USERNAME: meridian
+    DB_PASSWORD: testing
+
+    REDIS_CLIENT: phpredis
+    REDIS_HOST: redis
+    SESSION_DRIVER: redis
+    CACHE_STORE: redis
+    QUEUE_CONNECTION: redis
+    MAIL_MAILER: log
+
+    CADDY_AUTO_HTTPS: 'off'
+    SSL_MODE: 'off'
+    PHP_OPCACHE_ENABLE: '1'
+    PHP_UPLOAD_MAX_FILE_SIZE: 6M
+    LOG_CHANNEL: stderr
+
+services:
+    app:
+        <<: *app
+        build:
+            context: .
+            target: production
+        environment:
+            <<: *app-environment
+            AUTORUN_ENABLED: 'true'
+            AUTORUN_LARAVEL_MIGRATION: 'true'
+        ports:
+            - '127.0.0.1:${E2E_PORT:-8080}:8080'
+        depends_on:
+            postgres:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+
+    worker:
+        <<: *app
+        environment:
+            <<: *app-environment
+            AUTORUN_ENABLED: 'false'
+        command: ['php', '/var/www/html/artisan', 'horizon']
+        depends_on:
+            app:
+                condition: service_healthy
+        healthcheck:
+            test: ['CMD-SHELL', 'php /var/www/html/artisan horizon:status | grep -q running']
+            interval: 5s
+            timeout: 5s
+            retries: 6
+            start_period: 15s
+
+    scheduler:
+        <<: *app
+        environment:
+            <<: *app-environment
+            AUTORUN_ENABLED: 'false'
+        command: ['php', '/var/www/html/artisan', 'schedule:work']
+        depends_on:
+            app:
+                condition: service_healthy
+        healthcheck:
+            test: ['CMD', 'healthcheck-schedule']
+            interval: 5s
+            timeout: 5s
+            retries: 6
+            start_period: 10s
+
+    postgres:
+        image: postgres:17-alpine
+        environment:
+            POSTGRES_DB: meridian_portal
+            POSTGRES_USER: meridian
+            POSTGRES_PASSWORD: testing
+        tmpfs:
+            - /var/lib/postgresql/data
+        networks:
+            - testing
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -U meridian -d meridian_portal']
+            interval: 2s
+            timeout: 3s
+            retries: 15
+
+    redis:
+        image: redis:8.12-alpine
+        command: ['redis-server', '--save', '', '--appendonly', 'no', '--maxmemory-policy', 'noeviction']
+        networks:
+            - testing
+        healthcheck:
+            test: ['CMD', 'redis-cli', 'ping']
+            interval: 2s
+            timeout: 3s
+            retries: 15
+
+volumes:
+    storage:
+
+networks:
+    testing:

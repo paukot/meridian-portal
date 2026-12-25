@@ -1,0 +1,67 @@
+# VCS / editor / AI tooling
+.git
+.gitignore
+.gitattributes
+.github
+.idea
+.vscode
+.zed
+.fleet
+.claude
+.agents
+.junie
+.cursor
+.mcp.json
+.codex
+.gemini
+.kiro
+boost.json
+opencode.json
+.lerd.yaml
+.phpactor.json
+
+# Secrets and local env: never bake into the image
+.env
+.env.*
+auth.json
+storage/*.key
+
+# Rebuilt inside the image
+vendor
+node_modules
+public/build
+public/hot
+public/storage
+resources/js/actions
+resources/js/routes
+resources/js/wayfinder
+
+# Local runtime state (storage/ is a volume in production)
+bootstrap/cache/*
+!bootstrap/cache/.gitignore
+storage/app/*
+storage/framework/*
+storage/logs/*
+storage/pail
+.phpunit.cache
+.phpunit.result.cache
+
+# Not needed in production
+docs
+tests
+phpunit.xml
+phpstan.neon
+pint.json
+Dockerfile
+compose*.yaml
+compose*.yml
+.dockerignore
+deploy.sh
+backup.sh
+.deploy.env*
+.deploy.lock
+certs
+backups
+docker/caddy
+docker/remote-deploy.sh
+*.md
