@@ -8,11 +8,9 @@ use App\Enums\PricingSource;
 use Carbon\CarbonInterface;
 use Database\Factories\OrderItemFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
@@ -32,7 +30,6 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property-read Order $order
  * @property-read Product $product
  * @property-read StockReservation|null $stockReservation
- * @property-read Collection<int, ShipmentItem> $shipmentItems
  */
 #[Fillable([
     'order_id',
@@ -73,14 +70,6 @@ class OrderItem extends Model
     public function stockReservation(): HasOne
     {
         return $this->hasOne(StockReservation::class);
-    }
-
-    /**
-     * @return HasMany<ShipmentItem, $this>
-     */
-    public function shipmentItems(): HasMany
-    {
-        return $this->hasMany(ShipmentItem::class);
     }
 
     /**

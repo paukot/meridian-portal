@@ -31,7 +31,6 @@ export interface SharedProps {
     flash: {
         success: string | null;
         error: string | null;
-        warning: string | null;
         shortages: StockShortage[];
     };
     notifications: { unreadCount: number };

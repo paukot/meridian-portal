@@ -6,12 +6,11 @@ const page = usePage();
 
 const styles = {
     success: 'border-emerald-200 bg-emerald-50 text-emerald-900',
-    warning: 'border-amber-200 bg-amber-50 text-amber-900',
     error: 'border-rose-200 bg-rose-50 text-rose-900',
 } as const;
 
 const messages = computed(() =>
-    (['success', 'warning', 'error'] as const).flatMap((type) => {
+    (['success', 'error'] as const).flatMap((type) => {
         const text = page.props.flash[type];
         const isListedBelow =
             type === 'error' && page.props.flash.shortages.length > 0;
