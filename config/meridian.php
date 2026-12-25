@@ -1,0 +1,24 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+
+    /*
+    |--------------------------------------------------------------------------
+    | Portfolio Demo Mode
+    |--------------------------------------------------------------------------
+    |
+    | Demo mode enables one-click login to the seeded personas and the demo
+    | banner. The reset time is a UTC "HH:MM" string. Demo mode never enables
+    | the /api/testing endpoints.
+    |
+    */
+
+    'demo_mode' => (bool) env('APP_DEMO_MODE', false),
+
+    'demo_reset_enabled' => (bool) env('DEMO_RESET_ENABLED', false),
+
+    'demo_reset_at' => env('DEMO_RESET_AT', '03:30'),
+
+];
