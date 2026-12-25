@@ -1,15 +1,22 @@
 <script setup lang="ts">
-import { router, usePage } from '@inertiajs/vue3';
-import { computed, reactive } from 'vue';
+import { Link, router, usePage } from '@inertiajs/vue3';
+import { computed, reactive, ref } from 'vue';
 import ActiveBadge from '@/components/ActiveBadge.vue';
-import { inputClass, primaryButton } from '@/components/controls';
+import {
+    inputClass,
+    primaryButton,
+    secondaryButton,
+} from '@/components/controls';
 import DataTable from '@/components/DataTable.vue';
+import ModalDialog from '@/components/ModalDialog.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import PaginationLinks from '@/components/PaginationLinks.vue';
 import PricingSourceBadge from '@/components/PricingSourceBadge.vue';
+import { addToCart, useDraftCart } from '@/composables/draftCart';
 import { priceForQuantity } from '@/composables/priceBreaks';
 import { useMoney } from '@/composables/useMoney';
 import { catalog } from '@/routes';
+import { create as createQuote } from '@/routes/quotes';
 import type { Option, PriceBreak, VolumeTier } from '@/types/domain';
 import type { Paginated } from '@/types/pagination';
 
@@ -41,6 +48,18 @@ const { formatMoney, formatBps } = useMoney();
 const page = usePage();
 const isBuyer = computed(() => page.props.auth.user?.role === 'buyer');
 
+const cart = useDraftCart(page.props.auth.user?.id ?? 0);
+/** Waiting for the buyer to confirm that the cart of another vendor is dropped. */
+const pendingProduct = ref<CatalogProduct | null>(null);
+const isSwitchOpen = computed({
+    get: () => pendingProduct.value !== null,
+    set: (isOpen) => {
+        if (!isOpen) {
+            pendingProduct.value = null;
+        }
+    },
+});
+
 const filters = reactive({ ...props.filters });
 const quantities = reactive<Record<number, number>>({});
 
@@ -58,6 +77,28 @@ function applyFilters(): void {
 
 function currentPrice(product: CatalogProduct): PriceBreak | undefined {
     return priceForQuantity(product.prices ?? [], quantities[product.id] ?? 1);
+}
+
+function hasValidQuantity(product: CatalogProduct): boolean {
+    const quantity = quantities[product.id] ?? 1;
+
+    return Number.isInteger(quantity) && quantity > 0;
+}
+
+function add(product: CatalogProduct): void {
+    cart.value = addToCart(cart.value, product.vendor, {
+        product_id: product.id,
+        quantity: quantities[product.id] ?? 1,
+    });
+    pendingProduct.value = null;
+}
+
+function requestAdd(product: CatalogProduct): void {
+    if (cart.value && cart.value.vendor.id !== product.vendor.id) {
+        pendingProduct.value = product;
+    } else {
+        add(product);
+    }
 }
 </script>
 
@@ -107,6 +148,44 @@ function currentPrice(product: CatalogProduct): PriceBreak | undefined {
         <button type="submit" :class="primaryButton">Search</button>
     </form>
 
+    <div
+        v-if="isBuyer"
+        aria-live="polite"
+        class="sticky top-2 z-10 mb-4 empty:hidden"
+    >
+        <div
+            v-if="cart"
+            class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm"
+            data-testid="draft-cart"
+        >
+            <p>
+                New quote for {{ cart.vendor.name }}:
+                <strong>
+                    {{ cart.items.length }}
+                    {{ cart.items.length === 1 ? 'product' : 'products' }}
+                </strong>
+            </p>
+            <div class="flex gap-2">
+                <button
+                    type="button"
+                    :class="secondaryButton"
+                    @click="cart = null"
+                >
+                    Clear
+                </button>
+                <Link
+                    :href="
+                        createQuote.url({
+                            query: { vendor_id: cart.vendor.id },
+                        })
+                    "
+                    :class="primaryButton"
+                    >Review quote</Link
+                >
+            </div>
+        </div>
+    </div>
+
     <DataTable
         caption="Products"
         :is-empty="products.data.length === 0"
@@ -154,6 +233,18 @@ function currentPrice(product: CatalogProduct): PriceBreak | undefined {
                                 ).valueAsNumber
                             "
                         />
+                        <button
+                            type="button"
+                            :class="secondaryButton"
+                            class="mt-2 gap-1! px-2! py-1!"
+                            :disabled="!hasValidQuantity(product)"
+                            :aria-label="`Add ${product.sku} to draft quote`"
+                            :data-testid="`catalog-add-quote-${product.sku}`"
+                            @click="requestAdd(product)"
+                        >
+                            Add
+                            <span class="hidden sm:inline">to quote</span>
+                        </button>
                     </td>
                     <td class="text-right">
                         <p
@@ -212,4 +303,30 @@ function currentPrice(product: CatalogProduct): PriceBreak | undefined {
         </tbody>
     </DataTable>
     <PaginationLinks :page="products" />
+
+    <ModalDialog
+        v-model:open="isSwitchOpen"
+        :title="`Start a quote for ${pendingProduct?.vendor.name}?`"
+    >
+        <p class="mt-2 text-sm text-slate-600">
+            A quote has products of one vendor. This drops the products you
+            picked from {{ cart?.vendor.name }}.
+        </p>
+        <div class="mt-6 flex justify-end gap-2">
+            <button
+                type="button"
+                :class="secondaryButton"
+                @click="isSwitchOpen = false"
+            >
+                Cancel
+            </button>
+            <button
+                type="button"
+                :class="primaryButton"
+                @click="pendingProduct && add(pendingProduct)"
+            >
+                Start new quote
+            </button>
+        </div>
+    </ModalDialog>
 </template>

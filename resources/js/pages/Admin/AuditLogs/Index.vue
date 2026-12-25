@@ -7,6 +7,7 @@ import DataTable from '@/components/DataTable.vue';
 import FormField from '@/components/FormField.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import PaginationLinks from '@/components/PaginationLinks.vue';
+import { formatDateTime } from '@/composables/dates';
 import { auditLogs } from '@/routes/admin';
 import type { Option } from '@/types/domain';
 import type { Paginated } from '@/types/pagination';
@@ -40,12 +41,6 @@ const props = defineProps<{
 
 const filters = reactive({ ...props.filters });
 const expandedIds = ref(new Set<number>());
-
-const timestamp = new Intl.DateTimeFormat('en-GB', {
-    dateStyle: 'medium',
-    timeStyle: 'medium',
-    timeZone: 'UTC',
-});
 
 function applyFilters(): void {
     router.get(
@@ -133,7 +128,7 @@ function toggle(id: number): void {
             <template v-for="log in logs.data" :key="log.id">
                 <tr data-testid="audit-entry">
                     <td class="whitespace-nowrap tabular-nums">
-                        {{ timestamp.format(new Date(log.created_at)) }}
+                        {{ formatDateTime(log.created_at) }}
                     </td>
                     <td class="font-mono">{{ log.event }}</td>
                     <td class="whitespace-nowrap">

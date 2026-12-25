@@ -2,11 +2,12 @@
 import { Link, useForm } from '@inertiajs/vue3';
 import AddressFields from '@/components/AddressFields.vue';
 import { primaryButton, secondaryButton } from '@/components/controls';
+import CreditExposureBar from '@/components/CreditExposureBar.vue';
 import DecimalInput from '@/components/DecimalInput.vue';
 import FormField from '@/components/FormField.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import { index, store, update } from '@/routes/admin/companies';
-import type { BillingAddress } from '@/types/domain';
+import type { BillingAddress, CreditExposure } from '@/types/domain';
 
 const props = defineProps<{
     company: {
@@ -20,6 +21,8 @@ const props = defineProps<{
         is_active: boolean;
         is_currency_locked: boolean;
     } | null;
+    /** Null for a new company. */
+    credit: CreditExposure | null;
     currencies: string[];
 }>();
 
@@ -52,6 +55,14 @@ function submit(): void {
 
 <template>
     <PageHeader :title="company ? company.name : 'New company'" />
+
+    <section
+        v-if="company && credit"
+        class="mb-6 max-w-2xl rounded-lg border border-slate-200 bg-white p-6"
+    >
+        <h2 class="mb-3 font-semibold">Credit exposure</h2>
+        <CreditExposureBar :credit="credit" :currency="company.currency" />
+    </section>
 
     <form
         class="flex max-w-2xl flex-col gap-6 rounded-lg border border-slate-200 bg-white p-6"

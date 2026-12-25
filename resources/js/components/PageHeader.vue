@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
 
-defineProps<{ title: string; description?: string }>();
+defineProps<{
+    title: string;
+    description?: string;
+    titleTestId?: string;
+}>();
 </script>
 
 <template>
@@ -9,7 +13,12 @@ defineProps<{ title: string; description?: string }>();
 
     <div class="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
-            <h1 class="text-2xl font-semibold tracking-tight">{{ title }}</h1>
+            <h1
+                class="text-2xl font-semibold tracking-tight"
+                :data-testid="titleTestId"
+            >
+                {{ title }}
+            </h1>
             <p v-if="description" class="mt-1 text-sm text-slate-600">
                 {{ description }}
             </p>

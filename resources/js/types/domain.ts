@@ -23,3 +23,41 @@ export interface Option {
     id: number;
     name: string;
 }
+
+export type QuoteStatus =
+    | 'draft'
+    | 'submitted'
+    | 'approved'
+    | 'rejected'
+    | 'converted'
+    | 'expired';
+
+export interface CreditExposure {
+    /** 0 means unlimited. */
+    limit_cents: number;
+    exposure_cents: number;
+    /** Null when the limit is unlimited. */
+    available_cents: number | null;
+}
+
+export interface VendorTerms extends Option {
+    currency: string;
+    default_tax_rate_bps: number;
+}
+
+/** A product a buyer can put on a quote, with their own prices. */
+export interface OrderableProduct {
+    id: number;
+    sku: string;
+    name: string;
+    available: number;
+    prices: PriceBreak[];
+}
+
+export interface TimelineEntry {
+    id: number;
+    event: string;
+    /** Null for work done by the system. */
+    actor: string | null;
+    created_at: string;
+}

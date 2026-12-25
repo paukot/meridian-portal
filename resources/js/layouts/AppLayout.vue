@@ -3,6 +3,7 @@ import { Link, usePage } from '@inertiajs/vue3';
 import {
     Activity,
     Building2,
+    FileText,
     LayoutDashboard,
     LogOut,
     Package,
@@ -22,6 +23,7 @@ import { auditLogs } from '@/routes/admin';
 import { index as companies } from '@/routes/admin/companies';
 import { index as users } from '@/routes/admin/users';
 import { index as vendors } from '@/routes/admin/vendors';
+import { index as quotes } from '@/routes/quotes';
 import { index as priceLists } from '@/routes/vendor/price-lists';
 import { index as products } from '@/routes/vendor/products';
 import type { UserRole } from '@/types/inertia';
@@ -48,6 +50,12 @@ const navigation: NavigationItem[] = [
         href: catalog.url(),
         icon: ShoppingCart,
         roles: ['buyer', 'vendor_manager'],
+    },
+    {
+        label: 'Quotes',
+        href: quotes.url(),
+        icon: FileText,
+        roles: ['buyer', 'vendor_manager', 'finance_admin'],
     },
     {
         label: 'Products & stock',
