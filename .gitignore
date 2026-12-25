@@ -32,3 +32,6 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 .lerd.yaml
+/resources/js/actions
+/resources/js/routes
+/resources/js/wayfinder
