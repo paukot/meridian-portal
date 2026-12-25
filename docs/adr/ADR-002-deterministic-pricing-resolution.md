@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-25
 - **Supersedes:** None
+- **Amended:** 2026-12-25 — auto-approval requires the draft's prices and tax to be current.
 
 ## Context
 
@@ -31,6 +32,7 @@ Additionally, provide a batch method `resolveMany(Company $company, Collection $
 ### Quote Re-Pricing Rule
 - Creating or editing a **`draft`** quote resolves live prices via `PricingResolver` and snapshots them onto `quote_items`.
 - Submitting a `draft` quote freezes its snapshotted prices for vendor review.
+- **Auto-approval** (ADR-010) has no vendor to notice an old price, so it first re-prices the draft's quantities. It approves only if the unit prices and tax are unchanged. Otherwise, or if a product is unavailable, the quote goes to vendor review with its snapshot unchanged.
 - Converting an **`approved`** quote into an order **always copies the exact approved `quote_items` snapshots** without re-running `PricingResolver`—even if catalog prices changed during the quote's approval validity window.
 
 ## Alternatives Considered

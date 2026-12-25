@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\QuoteStatus;
 use App\Models\AuditLog;
+use App\Models\BulkImport;
 use App\Models\Company;
 use App\Models\Product;
 use App\Models\Quote;
@@ -103,6 +104,16 @@ it('deletes a draft with its lines and keeps the history', function (): void {
     expect(Quote::query()->count())->toBe(0)
         ->and(QuoteItem::query()->count())->toBe(0)
         ->and(AuditLog::query()->where('event', 'quote.deleted')->sole()->old_values)->toMatchArray(['number' => $quote->number]);
+});
+
+it('deletes a draft made from an import, which can then be converted again', function (): void {
+    $quote = ($this->createDraft)();
+    $import = BulkImport::factory()->for($this->buyer->company)->for($this->vendor)->create(['resulting_quote_id' => $quote->id]);
+
+    $this->delete("/quotes/{$quote->id}")->assertRedirect('/quotes');
+
+    expect($import->refresh()->resulting_quote_id)->toBeNull()
+        ->and(Quote::query()->count())->toBe(0);
 });
 
 it('rejects invalid input', function (array $change, string $field): void {

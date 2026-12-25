@@ -7,9 +7,11 @@ namespace App\Services;
 use App\Data\CreditExposureData;
 use App\Enums\InvoiceStatus;
 use App\Enums\OrderStatus;
+use App\Enums\QuoteStatus;
 use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\Order;
+use App\Models\Quote;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -24,6 +26,26 @@ class CreditExposureCalculator
     public function forCompany(Company $company): CreditExposureData
     {
         return $this->forCompanies(new Collection([$company]))[$company->id];
+    }
+
+    /**
+     * The exposure a direct order is checked against. It also counts auto-approved quotes that can
+     * still become orders, because no vendor agreed to go over the limit for them. Quotes a vendor
+     * approved by hand are conscious credit exceptions and stay out.
+     */
+    public function forDirectOrder(Company $company): CreditExposureData
+    {
+        $autoApprovedCents = (int) Quote::query()
+            ->forCompany($company->id)
+            ->where('status', QuoteStatus::Approved)
+            ->where('auto_approved', true)
+            ->where('expires_at', '>', now())
+            ->sum('total_cents');
+
+        return new CreditExposureData(
+            $company->credit_limit_cents,
+            $this->forCompany($company)->exposureCents + $autoApprovedCents,
+        );
     }
 
     /**

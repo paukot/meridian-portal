@@ -157,6 +157,7 @@ Executed by the `scheduler` container (`php artisan schedule:work` in production
 |---|---|---|---|
 | Every minute | `reservations:expire` | Always | Atomically expires `active` reservations with `expires_at <= now()`, transitions parent `pending_confirmation` orders to `expired`, writes system `audit_logs` (`withoutOverlapping()`). |
 | Every minute | `quotes:expire` | Always | Transitions `approved` quotes with `expires_at <= now()` to `expired` and writes system `audit_logs` (`withoutOverlapping()`). |
+| Every 15 minutes | `invoices:retry-generation` | Always | Re-dispatches `GenerateInvoicePdfJob` for invoices still `generating` 15 minutes after creation (`withoutOverlapping()`). |
 | Every 5 minutes | `horizon:snapshot` | Always | Captures Horizon throughput & wait-time metrics for `/horizon`. |
 | Daily at `01:00` UTC | `invoices:mark-overdue` | Always | Marks `issued` invoices where `due_at < now()` as `overdue`, logs audit entry, dispatches `InvoiceOverdueNotification`. |
 | Daily at `02:00` UTC | `idempotency:prune` | Always | Deletes `idempotency_keys` rows where `expires_at <= now()`. |

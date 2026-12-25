@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Quotes;
 
 use App\Exceptions\InvalidStateTransitionException;
+use App\Models\BulkImport;
 use App\Models\Quote;
 use App\Models\User;
 use App\Services\AuditLogger;
@@ -27,6 +28,9 @@ class DeleteDraftQuoteAction
                 'number' => $quote->number,
                 ...$quote->draftSnapshot(),
             ]);
+
+            // The import it came from blocks the delete, and can be converted again without it.
+            BulkImport::query()->where('resulting_quote_id', $quote->id)->update(['resulting_quote_id' => null]);
 
             // The items go with it through the foreign key.
             $quote->delete();

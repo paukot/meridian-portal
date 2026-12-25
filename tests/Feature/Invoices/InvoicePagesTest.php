@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\Invoice;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia;
 
 beforeEach(function (): void {
@@ -53,3 +54,18 @@ it('shows an invoice and offers changes only to those who may make them', functi
 
     $this->actingAs(User::factory()->create())->get("/invoices/{$this->invoice->id}")->assertNotFound();
 });
+
+it('skips the queries of props a partial reload did not ask for', function (string $prop, string $skippedTable): void {
+    $this->actingAs(User::factory()->financeAdmin()->create())
+        ->get("/invoices/{$this->invoice->id}")
+        ->assertInertia(function (AssertableInertia $page) use ($prop, $skippedTable): void {
+            DB::enableQueryLog();
+
+            $page->reloadOnly($prop, fn (AssertableInertia $reload) => $reload->has($prop));
+
+            expect(implode(' ', array_column(DB::getQueryLog(), 'query')))->not->toContain("from \"{$skippedTable}\"");
+        });
+})->with([
+    'the timeline alone' => ['timeline', 'orders'],
+    'the invoice alone' => ['invoice', 'audit_logs'],
+]);

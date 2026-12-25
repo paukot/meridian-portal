@@ -11,10 +11,13 @@ use App\Models\IdempotencyKey;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
+use App\Models\Quote;
 use App\Models\StockReservation;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\VolumeTier;
+use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia;
 
 beforeEach(function (): void {
     $this->freezeSecond();
@@ -97,6 +100,12 @@ it('sells units again as soon as their hold runs out, before the scheduler ran',
     $this->postJson('/orders', ($this->payload)(10))->assertStatus($status);
 })->with(['still held' => [1, 422], 'just expired' => [0, 201]]);
 
+it('counts only the unshipped units of a partly consumed reservation', function (int $quantity, int $status): void {
+    StockReservation::factory()->committed()->for($this->product)->create(['quantity' => 8, 'consumed_quantity' => 3]);
+
+    $this->postJson('/orders', ($this->payload)($quantity))->assertStatus($status);
+})->with(['the five free units' => [5, 201], 'one more' => [6, 422]]);
+
 it('never lets a direct order go over the credit limit', function (int $limit, int $status): void {
     $this->company->update(['credit_limit_cents' => $limit]);
     Order::factory()->for($this->company)->create(['total_cents' => 5_000]);
@@ -116,6 +125,31 @@ it('explains a credit refusal in cents', function (): void {
         'requested_cents' => 1_230,
         'available_credit_cents' => 1_000,
     ]);
+});
+
+it('counts auto-approved quotes that can still become orders against a direct order', function (): void {
+    $this->company->update(['credit_limit_cents' => 2_000]);
+    Quote::factory()->approved()->for($this->company)->create(['auto_approved' => true, 'reviewed_by' => null, 'total_cents' => 900]);
+
+    $this->postJson('/orders', ($this->payload)(1))->assertUnprocessable()->assertJson([
+        'error' => 'credit_limit_exceeded',
+        'current_exposure_cents' => 900,
+        'requested_cents' => 1_230,
+        'available_credit_cents' => 1_100,
+    ]);
+
+    expect(Order::query()->exists())->toBeFalse();
+});
+
+it('leaves out quotes a vendor approved by hand, expired ones and those of other companies', function (): void {
+    $this->company->update(['credit_limit_cents' => 2_000]);
+    $auto = ['auto_approved' => true, 'reviewed_by' => null, 'total_cents' => 900];
+    Quote::factory()->approved()->for($this->company)->create(['total_cents' => 900]);
+    Quote::factory()->approved()->for($this->company)->create([...$auto, 'expires_at' => now()]);
+    Quote::factory()->converted()->for($this->company)->create($auto);
+    Quote::factory()->approved()->create($auto);
+
+    $this->postJson('/orders', ($this->payload)(1))->assertCreated();
 });
 
 it('refuses products and vendors the buyer cannot order from', function (Closure $change, string $error): void {
@@ -164,3 +198,23 @@ it('shows the checkout with the vendor, prices and credit', function (): void {
         ->where('holdMinutes', 30));
     $this->get("/checkout?vendor_id={$otherCurrency->id}")->assertInertia(fn ($page) => $page->where('vendor', null)->where('products', []));
 });
+
+it('shows the credit that auto-approved quotes already use at checkout', function (): void {
+    $this->company->update(['credit_limit_cents' => 2_000]);
+    Quote::factory()->approved()->for($this->company)->create(['auto_approved' => true, 'reviewed_by' => null, 'total_cents' => 900]);
+
+    $this->get('/checkout')->assertInertia(fn (AssertableInertia $page) => $page->where('credit.available_cents', 1_100));
+});
+
+it('skips the queries of checkout props a partial reload did not ask for', function (string $prop, string $skippedTable): void {
+    $this->get("/checkout?vendor_id={$this->vendor->id}")->assertInertia(function (AssertableInertia $page) use ($prop, $skippedTable): void {
+        DB::enableQueryLog();
+
+        $page->reloadOnly($prop, fn (AssertableInertia $reload) => $reload->has($prop));
+
+        expect(implode(' ', array_column(DB::getQueryLog(), 'query')))->not->toContain("from \"{$skippedTable}\"");
+    });
+})->with([
+    'the credit alone' => ['credit', 'products'],
+    'the products alone' => ['products', 'invoices'],
+]);

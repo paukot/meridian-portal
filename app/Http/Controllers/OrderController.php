@@ -72,59 +72,71 @@ class OrderController extends Controller
     {
         Gate::authorize('view', $order);
 
-        $order->load([
+        return Inertia::render('Orders/Show', [
+            'order' => fn (): array => $this->orderDetails($order),
+            'can' => function () use ($order, $user): array {
+                $order->loadMissing('invoice');
+                $isShippable = in_array($order->status, [OrderStatus::Confirmed, OrderStatus::PartiallyFulfilled], true)
+                    && $order->invoice?->status !== InvoiceStatus::Void;
+
+                return [
+                    'confirm' => $order->status->canTransitionTo(OrderStatus::Confirmed) && $user->can('confirm', $order),
+                    'ship' => $isShippable && $user->can('ship', $order),
+                    'cancel' => $order->status->canTransitionTo(OrderStatus::Cancelled)
+                        && $order->invoice?->status !== InvoiceStatus::Paid
+                        && $user->can('cancel', $order),
+                ];
+            },
+            'timeline' => fn (): array => $order->timeline(),
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function orderDetails(Order $order): array
+    {
+        $order->loadMissing([
             'items.stockReservation', 'company', 'vendor', 'quote', 'invoice', 'placedBy', 'confirmedBy',
             'shipments.items', 'shipments.shippedBy',
         ]);
         $items = $order->items->sortBy('id')->values();
         $skus = $items->pluck('sku_snapshot', 'id');
-        $isShippable = in_array($order->status, [OrderStatus::Confirmed, OrderStatus::PartiallyFulfilled], true)
-            && $order->invoice?->status !== InvoiceStatus::Void;
 
-        return Inertia::render('Orders/Show', [
-            'order' => [
-                ...$order->only([
-                    'id', 'number', 'status', 'currency', 'tax_rate_bps', 'subtotal_cents', 'tax_cents', 'total_cents',
-                    'notes', 'cancellation_reason',
+        return [
+            ...$order->only([
+                'id', 'number', 'status', 'currency', 'tax_rate_bps', 'subtotal_cents', 'tax_cents', 'total_cents',
+                'notes', 'cancellation_reason',
+            ]),
+            'company' => $order->company->only(['id', 'name']),
+            'vendor' => $order->vendor->only(['id', 'name']),
+            'quote' => $order->quote?->only(['id', 'number']),
+            'placed_by' => $order->placedBy->name,
+            'confirmed_by' => $order->confirmedBy?->name,
+            'hold_expires_at' => $order->status === OrderStatus::PendingConfirmation
+                ? $items->first()?->stockReservation?->expires_at?->toIso8601String()
+                : null,
+            'items' => $items->map(fn (OrderItem $item): array => [
+                ...$item->only([
+                    'id', 'sku_snapshot', 'name_snapshot', 'quantity', 'fulfilled_quantity', 'unit_price_cents',
+                    'pricing_source', 'line_total_cents',
                 ]),
-                'company' => $order->company->only(['id', 'name']),
-                'vendor' => $order->vendor->only(['id', 'name']),
-                'quote' => $order->quote?->only(['id', 'number']),
-                'placed_by' => $order->placedBy->name,
-                'confirmed_by' => $order->confirmedBy?->name,
-                'hold_expires_at' => $order->status === OrderStatus::PendingConfirmation
-                    ? $items->first()?->stockReservation?->expires_at?->toIso8601String()
-                    : null,
-                'items' => $items->map(fn (OrderItem $item): array => [
-                    ...$item->only([
-                        'id', 'sku_snapshot', 'name_snapshot', 'quantity', 'fulfilled_quantity', 'unit_price_cents',
-                        'pricing_source', 'line_total_cents',
-                    ]),
-                    'reservation_status' => $item->stockReservation?->status,
-                ]),
-                'invoice' => $order->invoice === null ? null : [
-                    ...$order->invoice->only(['id', 'invoice_number', 'status', 'total_cents']),
-                    'has_pdf' => $order->invoice->pdf_path !== null,
-                    'due_at' => $order->invoice->due_at?->toIso8601String(),
-                ],
-                'shipments' => $order->shipments->sortBy('id')->values()->map(fn (Shipment $shipment): array => [
-                    ...$shipment->only(['id', 'number', 'carrier', 'tracking_number', 'notes']),
-                    'shipped_by' => $shipment->shippedBy->name,
-                    'shipped_at' => $shipment->shipped_at->toIso8601String(),
-                    'items' => $shipment->items->sortBy('order_item_id')->values()->map(fn (ShipmentItem $item): array => [
-                        'sku' => $skus->get($item->order_item_id),
-                        'quantity' => $item->quantity,
-                    ]),
-                ]),
+                'reservation_status' => $item->stockReservation?->status,
+            ]),
+            'invoice' => $order->invoice === null ? null : [
+                ...$order->invoice->only(['id', 'invoice_number', 'status', 'total_cents']),
+                'has_pdf' => $order->invoice->pdf_path !== null,
+                'due_at' => $order->invoice->due_at?->toIso8601String(),
             ],
-            'can' => [
-                'confirm' => $order->status->canTransitionTo(OrderStatus::Confirmed) && $user->can('confirm', $order),
-                'ship' => $isShippable && $user->can('ship', $order),
-                'cancel' => $order->status->canTransitionTo(OrderStatus::Cancelled)
-                    && $order->invoice?->status !== InvoiceStatus::Paid
-                    && $user->can('cancel', $order),
-            ],
-            'timeline' => $order->timeline(),
-        ]);
+            'shipments' => $order->shipments->sortBy('id')->values()->map(fn (Shipment $shipment): array => [
+                ...$shipment->only(['id', 'number', 'carrier', 'tracking_number', 'notes']),
+                'shipped_by' => $shipment->shippedBy->name,
+                'shipped_at' => $shipment->shipped_at->toIso8601String(),
+                'items' => $shipment->items->sortBy('order_item_id')->values()->map(fn (ShipmentItem $item): array => [
+                    'sku' => $skus->get($item->order_item_id),
+                    'quantity' => $item->quantity,
+                ]),
+            ]),
+        ];
     }
 }

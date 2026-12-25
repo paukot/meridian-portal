@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-25
 - **Supersedes:** None
-- **Amended:** 2026-12-25 — invoice changes lock the row and re-check status; the PDF is drawn in parts of 100 lines to bound memory.
+- **Amended:** 2026-12-25 — invoice changes lock the row and re-check status; the PDF is drawn in parts of 100 lines to bound memory; a scheduled command retries invoices stuck in `generating`.
 
 ## Context
 
@@ -16,6 +16,7 @@ B2B invoices contain confidential customer pricing, VAT/tax IDs, and legal billi
    - Inside the order confirmation transaction (`ConfirmOrderAction` or `ConvertQuoteToOrderAction`), `IssueInvoiceForOrderAction::createPending($order)` allocates a lock-free sequence number (`INV-YYYY-XXXXXX`), creates the `invoices` record with `status = generating`, snapshots `currency`, `tax_rate_bps`, `subtotal_cents`, `tax_cents`, `total_cents`, and schedules `GenerateInvoicePdfJob` inside `DB::afterCommit()`.
    - `GenerateInvoicePdfJob` uses Laravel 13 PHP Attributes: `#[Queue('invoices')]`, `#[Tries(3)]`, `#[Backoff([10, 30, 60])]`, `#[Timeout(60)]`.
    - The job renders `resources/views/pdf/invoice.blade.php` (clean HTML/CSS tabular layout optimized for DomPDF), writes bytes to the private `local` disk at `invoices/{vendor_id}/{invoice_number}.pdf` (`storage/app/private/invoices/...`), then locks the invoice row, re-checks that it is still `generating` (otherwise discards the file), sets `pdf_path`, `status = issued`, `issued_at = now()`, `due_at = now()->addDays($vendor->default_payment_terms_days)`, logs an audit entry, and dispatches `InvoiceIssuedNotification`.
+   - If all attempts fail or the job is lost, the invoice stays `generating`. `invoices:retry-generation` runs every 15 minutes and dispatches the job again for invoices older than 15 minutes. The job is safe to run twice, so no extra status is needed.
 3. **Policy-gated streaming download:**
    - `GET /invoices/{invoice}/download` enforces `InvoicePolicy::download` (owning buyer company, issuing vendor manager, or `finance_admin`; cross-tenant requests receive `404`).
    - Returns `409 Conflict` if `status === generating` or `pdf_path === null`.

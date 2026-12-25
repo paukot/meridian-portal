@@ -246,3 +246,30 @@ it('hides orders of other tenants and refuses the wrong role', function (string 
         $this->actingAs($user)->post($url)->assertForbidden();
     }
 })->with([['confirm', ['buyer', 'admin']], ['shipments', ['buyer', 'admin']], ['cancel', ['admin']]]);
+
+it('frees the unshipped units when the invoice of a partly shipped order is voided', function (): void {
+    $order = ($this->order)('partiallyFulfilled', ['consumed_quantity' => 1]);
+    $invoice = Invoice::factory()->for($order)->issued()->create(['company_id' => $order->company_id, 'vendor_id' => $order->vendor_id]);
+
+    $this->actingAs($this->manager)->post("/invoices/{$invoice->id}/void", ['void_reason' => 'Rest discontinued'])->assertSessionHas('success');
+
+    expect($order->stockReservations()->sole()->only(['status', 'consumed_quantity']))
+        ->toBe(['status' => ReservationStatus::Released, 'consumed_quantity' => 1])
+        ->and($this->product->heldQuantity())->toBe(0)
+        ->and($order->refresh()->status)->toBe(OrderStatus::PartiallyFulfilled);
+});
+
+it('keeps the stock of an unshipped order whose invoice is voided, and can still cancel it', function (): void {
+    $order = ($this->order)('confirmed');
+    $invoice = Invoice::factory()->for($order)->issued()->create(['company_id' => $order->company_id, 'vendor_id' => $order->vendor_id]);
+
+    $this->actingAs($this->manager)->post("/invoices/{$invoice->id}/void", ['void_reason' => 'Wrong VAT rate'])->assertSessionHas('success');
+
+    expect($this->product->heldQuantity())->toBe(4);
+
+    $this->actingAs($this->buyer)->post("/orders/{$order->id}/cancel")->assertSessionHas('success');
+
+    expect($order->refresh()->status)->toBe(OrderStatus::Cancelled)
+        ->and($this->product->heldQuantity())->toBe(0)
+        ->and($invoice->auditLogs()->pluck('event')->all())->toBe(['invoice.voided']);
+});
