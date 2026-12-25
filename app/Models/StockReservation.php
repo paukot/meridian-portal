@@ -8,6 +8,8 @@ use App\Enums\ReservationStatus;
 use Carbon\CarbonInterface;
 use Database\Factories\StockReservationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -65,6 +67,23 @@ class StockReservation extends Model
     public function orderItem(): BelongsTo
     {
         return $this->belongsTo(OrderItem::class);
+    }
+
+    /**
+     * Only reservations that still take units away from what others can buy: committed ones, and
+     * active holds that have not run out. A hold stops counting the moment it expires, even
+     * before the scheduler marks it as expired.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function holdingStock(Builder $query): void
+    {
+        $query->where(fn (Builder $query) => $query
+            ->where($this->qualifyColumn('status'), ReservationStatus::Committed)
+            ->orWhere(fn (Builder $query) => $query
+                ->where($this->qualifyColumn('status'), ReservationStatus::Active)
+                ->where($this->qualifyColumn('expires_at'), '>', now())));
     }
 
     /**
