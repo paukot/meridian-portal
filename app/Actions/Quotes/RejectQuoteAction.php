@@ -9,11 +9,15 @@ use App\Exceptions\InvalidStateTransitionException;
 use App\Models\Quote;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\PortalNotifier;
 use Illuminate\Support\Facades\DB;
 
 class RejectQuoteAction
 {
-    public function __construct(private readonly AuditLogger $auditLogger) {}
+    public function __construct(
+        private readonly AuditLogger $auditLogger,
+        private readonly PortalNotifier $notifier,
+    ) {}
 
     /**
      * @param  non-empty-string  $reason  Shown to the buyer.
@@ -41,6 +45,7 @@ class RejectQuoteAction
                 ['status' => QuoteStatus::Rejected->value],
                 ['reason' => $reason],
             );
+            $this->notifier->quoteRejected($quote);
 
             return $quote;
         });

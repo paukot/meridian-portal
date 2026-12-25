@@ -9,11 +9,15 @@ use App\Exceptions\InvalidStateTransitionException;
 use App\Models\Quote;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\PortalNotifier;
 use Illuminate\Support\Facades\DB;
 
 class ApproveQuoteAction
 {
-    public function __construct(private readonly AuditLogger $auditLogger) {}
+    public function __construct(
+        private readonly AuditLogger $auditLogger,
+        private readonly PortalNotifier $notifier,
+    ) {}
 
     /**
      * A vendor may knowingly approve above the credit limit, so this does not check it.
@@ -40,6 +44,7 @@ class ApproveQuoteAction
                 ['status' => QuoteStatus::Submitted->value],
                 ['status' => QuoteStatus::Approved->value],
             );
+            $this->notifier->quoteApproved($quote);
 
             return $quote;
         });

@@ -13,6 +13,7 @@ use App\Models\Vendor;
 use App\Services\AuditLogger;
 use App\Services\CreditExposureCalculator;
 use App\Services\LinePricer;
+use App\Services\PortalNotifier;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -22,6 +23,7 @@ class SubmitQuoteAction
         private readonly CreditExposureCalculator $creditExposure,
         private readonly LinePricer $linePricer,
         private readonly AuditLogger $auditLogger,
+        private readonly PortalNotifier $notifier,
     ) {}
 
     /**
@@ -56,6 +58,9 @@ class SubmitQuoteAction
 
             if ($this->canAutoApprove($company, $quote)) {
                 $this->autoApprove($quote);
+                $this->notifier->quoteApproved($quote);
+            } else {
+                $this->notifier->quoteSubmitted($quote);
             }
 
             return $quote;

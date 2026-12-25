@@ -22,6 +22,7 @@ use App\Models\User;
 use App\Models\Vendor;
 use App\Services\AuditLogger;
 use App\Services\LinePricer;
+use App\Services\PortalNotifier;
 use Illuminate\Support\Facades\DB;
 
 class ConvertQuoteToOrderAction
@@ -32,6 +33,7 @@ class ConvertQuoteToOrderAction
         private readonly IssueInvoiceForOrderAction $issueInvoice,
         private readonly DocumentNumberGenerator $numbers,
         private readonly AuditLogger $auditLogger,
+        private readonly PortalNotifier $notifier,
     ) {}
 
     /**
@@ -93,6 +95,7 @@ class ConvertQuoteToOrderAction
                 'status' => $order->status->value,
                 'total_cents' => $order->total_cents,
             ], ['quote' => $quote->number]);
+            $this->notifier->orderConfirmed($order);
 
             return $order;
         });

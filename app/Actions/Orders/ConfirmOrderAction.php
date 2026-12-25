@@ -12,6 +12,7 @@ use App\Models\Company;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\PortalNotifier;
 use Illuminate\Support\Facades\DB;
 
 class ConfirmOrderAction
@@ -20,6 +21,7 @@ class ConfirmOrderAction
         private readonly PromoteReservationsToCommittedAction $promoteReservations,
         private readonly IssueInvoiceForOrderAction $issueInvoice,
         private readonly AuditLogger $auditLogger,
+        private readonly PortalNotifier $notifier,
     ) {}
 
     /**
@@ -53,6 +55,7 @@ class ConfirmOrderAction
                 ['status' => OrderStatus::PendingConfirmation->value],
                 ['status' => OrderStatus::Confirmed->value],
             );
+            $this->notifier->orderConfirmed($order);
 
             return $order;
         });
