@@ -20,4 +20,5 @@ arch('actions and services do not depend on the HTTP request')
 
 arch('enums are string backed')
     ->expect('App\Enums')
-    ->toBeStringBackedEnums();
+    ->toBeStringBackedEnums()
+    ->ignoring('App\Enums\Concerns');

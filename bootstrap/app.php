@@ -2,12 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Exceptions\BusinessRuleException;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -30,6 +32,20 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        $exceptions->dontReport(BusinessRuleException::class);
+
+        $exceptions->render(function (BusinessRuleException $exception, Request $request): JsonResponse|RedirectResponse {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return response()->json([
+                    'error' => $exception->errorCode(),
+                    'message' => $exception->getMessage(),
+                    ...$exception->details(),
+                ], $exception->status());
+            }
+
+            return back(303)->with('error', $exception->getMessage());
+        });
 
         // Inertia cannot render a bare 429, so send the user back to the form with a message.
         $exceptions->render(function (ThrottleRequestsException $exception, Request $request): ?RedirectResponse {
