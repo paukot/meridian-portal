@@ -11,6 +11,7 @@ use App\Models\IdempotencyKey;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
+use App\Models\Quote;
 use App\Models\StockReservation;
 use App\Models\User;
 use App\Models\Vendor;
@@ -116,6 +117,31 @@ it('explains a credit refusal in cents', function (): void {
         'requested_cents' => 1_230,
         'available_credit_cents' => 1_000,
     ]);
+});
+
+it('counts auto-approved quotes that can still become orders against a direct order', function (): void {
+    $this->company->update(['credit_limit_cents' => 2_000]);
+    Quote::factory()->approved()->for($this->company)->create(['auto_approved' => true, 'reviewed_by' => null, 'total_cents' => 900]);
+
+    $this->postJson('/orders', ($this->payload)(1))->assertUnprocessable()->assertJson([
+        'error' => 'credit_limit_exceeded',
+        'current_exposure_cents' => 900,
+        'requested_cents' => 1_230,
+        'available_credit_cents' => 1_100,
+    ]);
+
+    expect(Order::query()->exists())->toBeFalse();
+});
+
+it('leaves out quotes a vendor approved by hand, expired ones and those of other companies', function (): void {
+    $this->company->update(['credit_limit_cents' => 2_000]);
+    $auto = ['auto_approved' => true, 'reviewed_by' => null, 'total_cents' => 900];
+    Quote::factory()->approved()->for($this->company)->create(['total_cents' => 900]);
+    Quote::factory()->approved()->for($this->company)->create([...$auto, 'expires_at' => now()]);
+    Quote::factory()->converted()->for($this->company)->create($auto);
+    Quote::factory()->approved()->create($auto);
+
+    $this->postJson('/orders', ($this->payload)(1))->assertCreated();
 });
 
 it('refuses products and vendors the buyer cannot order from', function (Closure $change, string $error): void {

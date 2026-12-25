@@ -56,7 +56,7 @@ class PlaceDirectOrderAction
 
             $vendor = Vendor::query()->sharedLock()->findOrFail($vendor->id);
             $priced = $this->linePricer->price($company, $vendor, $data->quantities);
-            $credit = $this->creditExposure->forCompany($company);
+            $credit = $this->creditExposure->forDirectOrder($company);
 
             if (! $credit->allows($priced->totalCents)) {
                 throw new CreditLimitExceededException($credit->limitCents, $credit->exposureCents, $priced->totalCents);

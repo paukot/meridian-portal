@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-25
 - **Supersedes:** None
-- **Amended:** 2026-12-25 — one currency per company; auto-approval counts outstanding approved quotes; `orders` and `invoices` added to the lock order.
+- **Amended:** 2026-12-25 — one currency per company; auto-approval counts outstanding approved quotes; `orders` and `invoices` added to the lock order; direct orders also count auto-approved quotes.
 
 ## Context
 
@@ -44,7 +44,8 @@ Because `confirmed`, `partially_fulfilled`, and `fulfilled` orders always have a
    - Displays the buyer company's live `credit_exposure_cents`, `credit_limit_cents`, and projected post-order exposure.
    - Displays a prominent **Over Credit Limit** warning badge if `credit_limit_cents > 0 && credit_exposure_cents + quote.total_cents > credit_limit_cents`. A Vendor Manager may still consciously approve (credit exception) or reject with a reason.
 3. **Direct Order Placement (`PlaceDirectOrderAction`):**
-   - Because direct orders bypass vendor quote review, if `company.credit_limit_cents > 0` and `credit_exposure_cents + order_total_cents > company.credit_limit_cents`, **block with `CreditLimitExceededException` (HTTP `422 Unprocessable Entity`)** returning `credit_limit_cents`, `current_exposure_cents`, `requested_cents`, and `available_credit_cents` (prompting the buyer to submit a Quote for vendor approval instead).
+   - Because direct orders bypass vendor quote review, they also count `auto_approved_quotes_cents`: the company's approved, unexpired quotes with `auto_approved = true`. Otherwise an auto-approved quote and a direct order could each use the same credit. Quotes a vendor approved by hand are conscious credit exceptions and do not count.
+   - If `company.credit_limit_cents > 0` and `credit_exposure_cents + auto_approved_quotes_cents + order_total_cents > company.credit_limit_cents`, **block with `CreditLimitExceededException` (HTTP `422 Unprocessable Entity`)** returning `credit_limit_cents`, `current_exposure_cents` (including those quotes), `requested_cents`, and `available_credit_cents` (prompting the buyer to submit a Quote for vendor approval instead).
    - Locks the `companies` row `FOR UPDATE` inside the transaction before `products` lock (strict lock hierarchy: `companies` → `quotes` → `orders` → `invoices` → `products` sorted ASC) to prevent both credit-limit races and deadlocks.
 4. **Approved Quote Conversion (`ConvertQuoteToOrderAction`):**
    - Always honors a vendor-approved (or auto-approved) quote within its validity window without re-blocking on credit limit (the vendor already signed off on the commitment).
@@ -63,4 +64,4 @@ Because `confirmed`, `partially_fulfilled`, and `fulfilled` orders always have a
 
 - PostgreSQL `CHECK (credit_limit_cents >= 0)` on `companies`.
 - Pest unit tests verify `CreditExposureCalculator` excludes `paid`, `void`, `cancelled`, and `expired` records and never double-counts confirmed orders + their invoices.
-- Pest feature tests verify: opt-in auto-approval within limit, a second quote sent to manual review when earlier approved quotes already use the limit, currency mismatch rejection, manual review when over limit or opt-in disabled, `422 CreditLimitExceededException` on over-limit direct orders, and successful conversion of vendor-approved over-limit quotes.
+- Pest feature tests verify: opt-in auto-approval within limit, a second quote sent to manual review when earlier approved quotes already use the limit, currency mismatch rejection, manual review when over limit or opt-in disabled, `422 CreditLimitExceededException` on over-limit direct orders, auto-approved quotes counting against direct orders while vendor-approved ones do not, and successful conversion of vendor-approved over-limit quotes.
