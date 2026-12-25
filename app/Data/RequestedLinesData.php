@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Data;
 
-readonly class QuoteDraftData
+readonly class RequestedLinesData
 {
     /**
      * @param  array<int, int>  $quantities  Keyed by product ID.

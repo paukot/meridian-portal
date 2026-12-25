@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Quotes;
 
-use App\Data\QuoteDraftData;
+use App\Data\RequestedLinesData;
 use App\Exceptions\InvalidStateTransitionException;
 use App\Models\Company;
 use App\Models\Quote;
@@ -26,7 +26,7 @@ class UpdateDraftQuoteAction
      *
      * @throws InvalidStateTransitionException when the quote is no longer a draft.
      */
-    public function execute(User $actor, Quote $quote, QuoteDraftData $data): Quote
+    public function execute(User $actor, Quote $quote, RequestedLinesData $data): Quote
     {
         return DB::transaction(function () use ($actor, $quote, $data): Quote {
             $company = Company::query()->sharedLock()->findOrFail($quote->company_id);

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Quotes;
 
 use App\Contracts\DocumentNumberGenerator;
-use App\Data\QuoteDraftData;
+use App\Data\RequestedLinesData;
 use App\Enums\QuoteStatus;
 use App\Models\Company;
 use App\Models\Quote;
@@ -27,7 +27,7 @@ class CreateDraftQuoteAction
      * Snapshot current prices and the vendor's VAT rate into a new draft. The shared locks stop an
      * admin from changing the currency or deactivating either party before the draft is saved.
      */
-    public function execute(User $actor, Company $company, Vendor $vendor, QuoteDraftData $data): Quote
+    public function execute(User $actor, Company $company, Vendor $vendor, RequestedLinesData $data): Quote
     {
         return DB::transaction(function () use ($actor, $company, $vendor, $data): Quote {
             $company = Company::query()->sharedLock()->findOrFail($company->id);

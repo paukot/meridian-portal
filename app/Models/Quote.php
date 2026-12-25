@@ -9,6 +9,8 @@ use App\Enums\UserRole;
 use App\Exceptions\InvalidStateTransitionException;
 use App\Models\Concerns\BelongsToCompany;
 use App\Models\Concerns\BelongsToVendor;
+use App\Models\Concerns\HasAuditTrail;
+use App\Models\Concerns\SearchesDocuments;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Database\Factories\QuoteFactory;
@@ -21,7 +23,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
-use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 /**
  * @property int $id
@@ -74,7 +75,7 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 class Quote extends Model
 {
     /** @use HasFactory<QuoteFactory> */
-    use BelongsToCompany, BelongsToVendor, HasFactory;
+    use BelongsToCompany, BelongsToVendor, HasAuditTrail, HasFactory, SearchesDocuments;
 
     /**
      * @return HasMany<QuoteItem, $this>
@@ -106,14 +107,6 @@ class Quote extends Model
     public function reviewer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reviewed_by');
-    }
-
-    /**
-     * @return MorphMany<AuditLog, $this>
-     */
-    public function auditLogs(): MorphMany
-    {
-        return $this->morphMany(AuditLog::class, 'auditable');
     }
 
     /**
@@ -174,21 +167,6 @@ class Quote extends Model
                 ->where($this->qualifyColumn('status'), '!=', QuoteStatus::Draft),
             UserRole::FinanceAdmin => $query,
         };
-    }
-
-    /**
-     * Match part of the quote number or the notes, which hold the buyer's PO reference, ignoring case.
-     *
-     * @param  Builder<static>  $query
-     */
-    #[Scope]
-    protected function search(Builder $query, string $term): void
-    {
-        $pattern = '%'.addcslashes($term, '%_\\').'%';
-
-        $query->where(fn (Builder $query) => $query
-            ->whereLike($this->qualifyColumn('number'), $pattern)
-            ->orWhereLike($this->qualifyColumn('notes'), $pattern));
     }
 
     /**
