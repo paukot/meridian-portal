@@ -96,3 +96,13 @@ it('answers 409 while there is no file', function (?string $path): void {
 
     $this->actingAs($this->buyer)->getJson("/invoices/{$this->invoice->id}/download")->assertConflict();
 })->with(['still generating' => [null], 'file is gone' => ['invoices/1/missing.pdf']]);
+
+it('refuses to void a paid or already void invoice', function (string $state): void {
+    $this->invoice->update(['status' => $state]);
+    $before = $this->invoice->refresh()->getAttributes();
+
+    $this->actingAs($this->manager)->postJson("/invoices/{$this->invoice->id}/void", ['void_reason' => 'Too late'])->assertConflict();
+
+    expect($this->invoice->refresh()->getAttributes())->toBe($before)
+        ->and($this->invoice->auditLogs()->exists())->toBeFalse();
+})->with(['paid', 'void']);
