@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\Company;
+use App\Models\Invoice;
 use App\Models\User;
 use App\Models\Vendor;
 use Inertia\Testing\AssertableInertia;
@@ -42,4 +43,38 @@ it('shows finance admins active totals', function (): void {
         ->get('/dashboard')
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('activeTotals', ['vendors' => 2, 'companies' => 1, 'users' => 1]));
+});
+
+it('shows buyers what they still have to pay', function (): void {
+    $invoice = Invoice::factory()->overdue()->create();
+    Invoice::factory()->overdue()->create();
+
+    $this->actingAs(User::factory()->for($invoice->company)->create())
+        ->get('/dashboard')
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('invoiceCounts', ['issued' => 0, 'overdue' => 1])
+            ->where('billing', null)
+            ->where('nearCreditLimit', null)
+            ->where('recentEvents', null));
+});
+
+it('shows finance admins billing per currency and companies close to their limit', function (): void {
+    $full = Company::factory()->create(['credit_limit_cents' => 1_000]);
+    $roomy = Company::factory()->create(['credit_limit_cents' => 1_001]);
+
+    foreach ([[$full, 'overdue', 'USD', 800], [$roomy, 'issued', 'USD', 800], [$full, 'paid', 'EUR', 70], [$full, 'void', 'USD', 900]] as [$company, $state, $currency, $cents]) {
+        Invoice::factory()->{$state}()->create(['company_id' => $company->id, 'currency' => $currency, 'total_cents' => $cents]);
+    }
+
+    $this->actingAs(User::factory()->financeAdmin()->create())
+        ->get('/dashboard')
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('billing', [
+                ['currency' => 'EUR', 'billed_cents' => 70, 'overdue_cents' => 0],
+                ['currency' => 'USD', 'billed_cents' => 1_600, 'overdue_cents' => 800],
+            ])
+            ->has('nearCreditLimit', 1)
+            ->where('nearCreditLimit.0.id', $full->id)
+            ->where('nearCreditLimit.0.exposure_cents', 800)
+            ->has('recentEvents'));
 });

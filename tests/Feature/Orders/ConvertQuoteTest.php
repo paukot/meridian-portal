@@ -6,6 +6,7 @@ use App\Enums\InvoiceStatus;
 use App\Enums\OrderStatus;
 use App\Enums\QuoteStatus;
 use App\Enums\ReservationStatus;
+use App\Jobs\GenerateInvoicePdfJob;
 use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\Order;
@@ -14,6 +15,7 @@ use App\Models\Quote;
 use App\Models\QuoteItem;
 use App\Models\User;
 use App\Models\Vendor;
+use Illuminate\Support\Facades\Queue;
 
 beforeEach(function (): void {
     $this->freezeSecond();
@@ -28,6 +30,7 @@ beforeEach(function (): void {
 });
 
 it('turns an approved quote into a confirmed, invoiced order at the quoted prices', function (): void {
+    Queue::fake([GenerateInvoicePdfJob::class]);
     $this->product->update(['base_price_cents' => 9_999, 'is_active' => false]);
 
     $this->actingAs($this->buyer)
@@ -52,6 +55,7 @@ it('turns an approved quote into a confirmed, invoiced order at the quoted price
         ->and($invoice->total_cents)->toBe($order->total_cents)
         ->and($this->quote->auditLogs()->pluck('event')->all())->toBe(['quote.converted'])
         ->and($order->auditLogs()->pluck('event')->all())->toBe(['order.created']);
+    Queue::assertPushedOn('invoices', GenerateInvoicePdfJob::class);
 });
 
 it('converts a quote only once', function (): void {

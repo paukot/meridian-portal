@@ -6,6 +6,7 @@ use App\Actions\Inventory\ReleaseExpiredReservationsAction;
 use App\Enums\InvoiceStatus;
 use App\Enums\OrderStatus;
 use App\Enums\ReservationStatus;
+use App\Jobs\GenerateInvoicePdfJob;
 use App\Models\AuditLog;
 use App\Models\Company;
 use App\Models\Invoice;
@@ -19,6 +20,7 @@ use App\Models\Vendor;
 use App\Services\CreditExposureCalculator;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Queue;
 
 beforeEach(function (): void {
     $this->freezeSecond();
@@ -41,6 +43,7 @@ beforeEach(function (): void {
 });
 
 it('confirms an order, keeps its stock and creates the invoice', function (): void {
+    Queue::fake([GenerateInvoicePdfJob::class]);
     $order = ($this->order)();
     $exposure = fn (): int => app(CreditExposureCalculator::class)->forCompany($this->company)->exposureCents;
     $before = $exposure();
@@ -55,6 +58,7 @@ it('confirms an order, keeps its stock and creates the invoice', function (): vo
         ->and($exposure())->toBe($before)
         ->and(AuditLog::query()->orderBy('id')->pluck('actor_id', 'event')->all())
         ->toBe(['invoice.created' => $this->manager->id, 'order.confirmed' => $this->manager->id]);
+    Queue::assertPushedOn('invoices', GenerateInvoicePdfJob::class, fn (GenerateInvoicePdfJob $job): bool => $job->invoice->is($order->invoice));
 });
 
 it('refuses to confirm once the hold ran out or the order moved on', function (string $state, array $reservation): void {
