@@ -1,0 +1,424 @@
+name: CI/CD
+
+# Four independent checks and the Docker image run in parallel. Only when all of them pass on main
+# is that exact image (tagged with the commit SHA in GHCR) deployed, so production always runs the
+# tested artifact.
+#
+#   pint ──────┐
+#   phpstan ───┤
+#   pest ──────┼──> deploy (main only) ──> retag :latest ──> check the public URL
+#   frontend ──┤
+#   docker ────┴──> trigger-e2e (main only) ──> meridian-portal-e2e
+#
+# Shared steps are written once as YAML anchors (&name) and reused with aliases (*name), so every
+# action is pinned to its commit SHA in one place.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: 'Deploy to the production server if all checks pass'
+        required: true
+        type: boolean
+        default: true
+
+# A newer push to the same pull request cancels the run it replaces. Runs on main are never
+# cancelled: each one may end in a deploy.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  pint:
+    name: Code style (Pint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - &checkout
+        name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - &setup-php
+        name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version-file: .php-version
+          extensions: pdo_pgsql, pgsql, redis, pcntl, posix, intl, gd, zip
+          tools: composer:v2
+          coverage: none
+
+      - &composer-cache-dir
+        name: Locate the Composer cache
+        id: composer-cache
+        run: echo "dir=$(composer config cache-dir)" >> "$GITHUB_OUTPUT"
+
+      - &composer-cache
+        name: Cache Composer packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - &composer-install
+        name: Install Composer dependencies
+        run: composer install --no-progress --prefer-dist --no-interaction
+
+      - name: Check code style
+        run: vendor/bin/pint --test
+
+  phpstan:
+    name: Static analysis (PHPStan)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *setup-php
+      - *composer-cache-dir
+      - *composer-cache
+      - *composer-install
+
+      - &prepare-env
+        name: Prepare the application environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate --ansi
+
+      - name: Run PHPStan
+        run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress --error-format=github
+
+      # Every parameter, return and property in app/ declares its type.
+      - name: Check type coverage
+        run: vendor/bin/pest --type-coverage --min=100 --memory-limit=1G
+
+  pest:
+    name: Tests (Pest, PostgreSQL 17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The same database and Redis versions as production: row locks, partial unique indexes and
+    # check constraints are part of what the tests prove.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: meridian_portal_testing
+          POSTGRES_PASSWORD: password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+      redis:
+        image: redis:8.12-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - *checkout
+      - *setup-php
+      - *composer-cache-dir
+      - *composer-cache
+      - *composer-install
+      - *prepare-env
+
+      # Pages render @vite(...), which needs public/build/manifest.json.
+      - &setup-node
+        name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - &npm-ci
+        name: Install npm dependencies
+        run: npm ci
+
+      - &build-assets
+        name: Build frontend assets
+        run: npm run build
+
+      # phpunit.xml sets everything else. Each parallel worker creates its own database.
+      - name: Run the test suite
+        env:
+          DB_HOST: 127.0.0.1
+          DB_USERNAME: postgres
+          DB_PASSWORD: password
+          REDIS_HOST: 127.0.0.1
+        run: vendor/bin/pest --parallel
+
+  frontend:
+    name: Frontend (lint, format, types, unit tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      # The Wayfinder plugin runs `php artisan wayfinder:generate` during the build, and vue-tsc
+      # checks the code against the route helpers it generates.
+      - *setup-php
+      - *composer-cache-dir
+      - *composer-cache
+      - *composer-install
+      - *prepare-env
+      - *setup-node
+      - *npm-ci
+      - *build-assets
+
+      - name: Lint and format check
+        run: npm run check
+
+      - name: Type check
+        run: npm run types:check
+
+      - name: Unit tests (Vitest)
+        run: npm test
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.image.outputs.name }}
+    steps:
+      - *checkout
+
+      - name: Lint the shell scripts
+        run: shellcheck deploy.sh backup.sh docker/remote-deploy.sh docker/entrypoint.d/*.sh
+
+      - name: Image name
+        id: image
+        # GHCR requires lowercase repository names.
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: production
+          build-args: VITE_APP_NAME=${{ vars.APP_NAME || 'Meridian B2B' }}
+          load: true
+          tags: meridian-portal:ci
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Check that the image ships no build or database tools
+        run: |
+          docker run --rm --entrypoint sh meridian-portal:ci -c '
+            for tool in composer node npm psql redis-cli; do
+              if command -v "$tool"; then exit 1; fi
+            done
+          ' || { echo '::error::The runtime image ships build or database tools'; exit 1; }
+
+      # Boots the image the way production does, in demo mode: migrations and the demo dataset on
+      # start, then the health check. The testing API must not exist, whatever demo mode says.
+      - name: Smoke test the image
+        run: |
+          docker network create smoke
+          docker run -d --name smoke-postgres --network smoke \
+            -e POSTGRES_DB=meridian_portal -e POSTGRES_USER=meridian -e POSTGRES_PASSWORD=smoke \
+            postgres:17-alpine
+          docker run -d --name smoke-redis --network smoke redis:8.12-alpine
+
+          for _ in $(seq 1 30); do
+            docker exec smoke-postgres pg_isready -q -h 127.0.0.1 -U meridian && break
+            sleep 1
+          done
+
+          docker run -d --name smoke-app --network smoke -p 127.0.0.1:8080:8080 \
+            -e APP_KEY="base64:$(openssl rand -base64 32)" \
+            -e APP_ENV=production -e APP_DEMO_MODE=true -e APP_URL=http://127.0.0.1:8080 \
+            -e DB_CONNECTION=pgsql -e DB_HOST=smoke-postgres -e DB_DATABASE=meridian_portal \
+            -e DB_USERNAME=meridian -e DB_PASSWORD=smoke \
+            -e REDIS_HOST=smoke-redis -e CACHE_STORE=redis -e SESSION_DRIVER=redis -e QUEUE_CONNECTION=redis \
+            -e LOG_CHANNEL=stderr -e AUTORUN_ENABLED=true -e AUTORUN_LARAVEL_MIGRATION=true \
+            meridian-portal:ci
+
+          health=starting
+          for _ in $(seq 1 60); do
+            health=$(docker inspect -f '{{.State.Health.Status}}' smoke-app)
+            [ "$health" = starting ] || break
+            sleep 2
+          done
+          docker logs smoke-app
+          [ "$health" = healthy ] || { echo "::error::Container health is '$health', expected 'healthy'"; exit 1; }
+
+          expect_status() {
+            local expected=$1 actual
+            shift
+            actual=$(curl -sS -o /dev/null -w '%{http_code}' "$@")
+            [ "$actual" = "$expected" ] || { echo "::error::Got $actual instead of $expected for: $*"; exit 1; }
+          }
+          expect_status 200 http://127.0.0.1:8080/up
+          expect_status 200 http://127.0.0.1:8080/login
+          expect_status 404 -X POST http://127.0.0.1:8080/api/testing/reset
+
+          docker rm -f smoke-app smoke-redis smoke-postgres
+          docker network rm smoke
+
+      - name: Log in to GHCR
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The very image that was tested above, not a second build. Only the SHA tag is pushed here:
+      # :latest moves after a successful deploy.
+      - name: Push image
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+        run: |
+          docker tag meridian-portal:ci "$IMAGE:$GITHUB_SHA"
+          docker push "$IMAGE:$GITHUB_SHA"
+
+  deploy:
+    name: Deploy to production
+    needs: [pint, phpstan, pest, frontend, docker]
+    if: |
+      github.ref == 'refs/heads/main' &&
+      github.event_name != 'pull_request' &&
+      (github.event_name != 'workflow_dispatch' || inputs.deploy == true)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    # Secrets live in the `production` environment, which can also require a reviewer.
+    environment:
+      name: production
+      url: ${{ vars.DEPLOY_APP_URL }}
+    # Deploys queue one after another. Cancelling one halfway would be worse than waiting for it.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      IMAGE: ${{ needs.docker.outputs.image }}
+    steps:
+      # The server checks out the tip of main and pulls the image tagged with that commit. If main
+      # has moved on, the newer run deploys its own tested image.
+      - name: Check that this commit is still the tip of main
+        id: tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          if [ "$tip" = "$GITHUB_SHA" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::main moved on to $tip. Skipping this deploy, the newer run deploys its own image."
+          fi
+
+      - name: Checkout
+        if: steps.tip.outputs.current == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install SSH credentials
+        if: steps.tip.outputs.current == 'true'
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/ssh"
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$RUNNER_TEMP/ssh/id_deploy"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$RUNNER_TEMP/ssh/known_hosts"
+
+      # Pull ${IMAGE}:<sha> -> backup -> migrate (when the app starts) -> health check.
+      - name: Deploy
+        if: steps.tip.outputs.current == 'true'
+        env:
+          DEPLOY_HOST: ${{ secrets.SSH_HOST }}
+          DEPLOY_USER: ${{ secrets.SSH_USER }}
+          DEPLOY_SSH_PORT: ${{ secrets.SSH_PORT || vars.SSH_PORT }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || vars.DEPLOY_PATH }}
+          DEPLOY_BRANCH: ${{ github.ref_name }}
+          DEPLOY_APP_URL: ${{ vars.DEPLOY_APP_URL }}
+          DEPLOY_APP_IMAGE: ${{ needs.docker.outputs.image }}
+          DEPLOY_PUBLIC_PORT: ${{ vars.DEPLOY_PUBLIC_PORT }}
+          DEPLOY_SSH_KEY: ${{ runner.temp }}/ssh/id_deploy
+          DEPLOY_KNOWN_HOSTS: ${{ runner.temp }}/ssh/known_hosts
+        run: ./deploy.sh deploy
+
+      - name: Remove SSH credentials
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/ssh"
+
+      - name: Log in to GHCR
+        if: steps.tip.outputs.current == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # :latest always points at the image production runs (a copy of the manifest, no rebuild).
+      - name: Tag the deployed image as latest
+        if: steps.tip.outputs.current == 'true'
+        run: docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:$GITHUB_SHA"
+
+      # Through Cloudflare, as visitors reach it.
+      - name: Check the public URL
+        if: steps.tip.outputs.current == 'true'
+        env:
+          DEPLOY_APP_URL: ${{ vars.DEPLOY_APP_URL }}
+        run: |
+          if [ -z "$DEPLOY_APP_URL" ]; then
+            echo '::warning::vars.DEPLOY_APP_URL is not set, skipping the public check'
+            exit 0
+          fi
+          curl -fsS --retry 5 --retry-delay 5 --retry-all-errors --max-time 15 \
+            -o /dev/null "${DEPLOY_APP_URL%/}/up"
+          status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 -X POST "${DEPLOY_APP_URL%/}/api/testing/reset")
+          [ "$status" = 404 ] || { echo "::error::/api/testing/reset answered $status in production, expected 404"; exit 1; }
+
+  trigger-e2e:
+    name: Start the E2E suite
+    needs: [pint, phpstan, pest, frontend, docker]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      # The token of this workflow cannot reach another repository, so this needs its own:
+      # a fine-grained token with "Contents: read and write" on meridian-portal-e2e only.
+      - name: Tell meridian-portal-e2e which image to test
+        env:
+          GH_TOKEN: ${{ secrets.E2E_DISPATCH_TOKEN }}
+          IMAGE: ${{ needs.docker.outputs.image }}:${{ github.sha }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo '::warning::secrets.E2E_DISPATCH_TOKEN is not set, the E2E suite was not started'
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY_OWNER/meridian-portal-e2e/dispatches" \
+            -f event_type=backend-updated \
+            -f "client_payload[portal_sha]=$GITHUB_SHA" \
+            -f "client_payload[image]=$IMAGE"
