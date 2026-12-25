@@ -5,17 +5,23 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\QuoteStatus;
+use App\Enums\UserRole;
+use App\Exceptions\InvalidStateTransitionException;
 use App\Models\Concerns\BelongsToCompany;
 use App\Models\Concerns\BelongsToVendor;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Database\Factories\QuoteFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 /**
  * @property int $id
@@ -44,6 +50,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property-read Order|null $order
  * @property-read User $creator
  * @property-read User|null $reviewer
+ * @property-read Collection<int, AuditLog> $auditLogs
  */
 #[Fillable([
     'number',
@@ -99,6 +106,89 @@ class Quote extends Model
     public function reviewer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    /**
+     * @return MorphMany<AuditLog, $this>
+     */
+    public function auditLogs(): MorphMany
+    {
+        return $this->morphMany(AuditLog::class, 'auditable');
+    }
+
+    /**
+     * @throws InvalidStateTransitionException
+     */
+    public function ensureDraft(): void
+    {
+        if ($this->status !== QuoteStatus::Draft) {
+            throw new InvalidStateTransitionException('Only draft quotes can be changed or deleted.');
+        }
+    }
+
+    /**
+     * When a quote approved now stops being valid.
+     */
+    public static function validityEnd(): CarbonImmutable
+    {
+        return CarbonImmutable::now()->addDays(config()->integer('meridian.quote_validity_days'));
+    }
+
+    /**
+     * What the buyer can edit in a draft and what it costs, for the audit log. Reads the lines fresh.
+     *
+     * @return array{notes: string|null, tax_rate_bps: int, subtotal_cents: int, tax_cents: int, total_cents: int, items: list<array<string, mixed>>}
+     */
+    public function draftSnapshot(): array
+    {
+        $items = $this->items()->orderBy('sku_snapshot')->get()
+            ->map(fn (QuoteItem $item): array => [
+                'sku' => $item->sku_snapshot,
+                'quantity' => $item->quantity,
+                'unit_price_cents' => $item->unit_price_cents,
+                'pricing_source' => $item->pricing_source->value,
+            ]);
+
+        return [
+            'notes' => $this->notes,
+            'tax_rate_bps' => $this->tax_rate_bps,
+            'subtotal_cents' => $this->subtotal_cents,
+            'tax_cents' => $this->tax_cents,
+            'total_cents' => $this->total_cents,
+            'items' => array_values($items->all()),
+        ];
+    }
+
+    /**
+     * Quotes the user may see in lists. QuotePolicy::view applies the same rule to one quote.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function visibleTo(Builder $query, User $user): void
+    {
+        match ($user->role) {
+            UserRole::Buyer => $query->forCompany((int) $user->company_id),
+            UserRole::VendorManager => $query
+                ->forVendor((int) $user->vendor_id)
+                ->where($this->qualifyColumn('status'), '!=', QuoteStatus::Draft),
+            UserRole::FinanceAdmin => $query,
+        };
+    }
+
+    /**
+     * Match part of the quote number or the notes, which hold the buyer's PO reference, ignoring case.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function search(Builder $query, string $term): void
+    {
+        $pattern = '%'.addcslashes($term, '%_\\').'%';
+
+        $query->where(fn (Builder $query) => $query
+            ->whereLike($this->qualifyColumn('number'), $pattern)
+            ->orWhereLike($this->qualifyColumn('notes'), $pattern));
     }
 
     /**

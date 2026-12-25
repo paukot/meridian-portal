@@ -33,4 +33,16 @@ return [
 
     'currencies' => ['USD', 'EUR', 'PLN'],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Quote Validity
+    |--------------------------------------------------------------------------
+    |
+    | How many days an approved quote can be turned into an order before it
+    | expires.
+    |
+    */
+
+    'quote_validity_days' => 7,
+
 ];
