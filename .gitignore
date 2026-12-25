@@ -30,7 +30,10 @@
 /storage/*.key
 /storage/pail
 /vendor
-/docs
+/docs/*
+!/docs/adr/
+!/docs/screenshots/
+!/docs/01-architecture-and-system-design.md
 _ide_helper.php
 Homestead.json
 Homestead.yaml
