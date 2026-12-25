@@ -5,11 +5,17 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\OrderStatus;
+use App\Enums\ReservationStatus;
+use App\Enums\UserRole;
 use App\Models\Concerns\BelongsToCompany;
 use App\Models\Concerns\BelongsToVendor;
+use App\Models\Concerns\HasAuditTrail;
+use App\Models\Concerns\SearchesDocuments;
 use Carbon\CarbonInterface;
 use Database\Factories\OrderFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -40,6 +46,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property CarbonInterface|null $expired_at
  * @property CarbonInterface|null $created_at
  * @property CarbonInterface|null $updated_at
+ * @property CarbonInterface|null $hold_expires_at Only present after withHoldExpiry().
  * @property-read Company $company
  * @property-read Vendor $vendor
  * @property-read Collection<int, OrderItem> $items
@@ -74,7 +81,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class Order extends Model
 {
     /** @use HasFactory<OrderFactory> */
-    use BelongsToCompany, BelongsToVendor, HasFactory;
+    use BelongsToCompany, BelongsToVendor, HasAuditTrail, HasFactory, SearchesDocuments;
 
     /**
      * @return HasMany<OrderItem, $this>
@@ -133,6 +140,35 @@ class Order extends Model
     }
 
     /**
+     * Orders the user may see in lists. OrderPolicy::view applies the same rule to one order.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function visibleTo(Builder $query, User $user): void
+    {
+        match ($user->role) {
+            UserRole::Buyer => $query->forCompany((int) $user->company_id),
+            UserRole::VendorManager => $query->forVendor((int) $user->vendor_id),
+            UserRole::FinanceAdmin => $query,
+        };
+    }
+
+    /**
+     * Load `hold_expires_at`: when an unconfirmed order loses its stock. Null for other orders.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function withHoldExpiry(Builder $query): void
+    {
+        $query->withMin([
+            'stockReservations as hold_expires_at' => fn (Builder $reservations) => $reservations
+                ->where('status', ReservationStatus::Active),
+        ], 'expires_at');
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
@@ -147,6 +183,7 @@ class Order extends Model
             'fulfilled_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'expired_at' => 'datetime',
+            'hold_expires_at' => 'datetime',
         ];
     }
 }

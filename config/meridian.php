@@ -45,4 +45,21 @@ return [
 
     'quote_validity_days' => 7,
 
+    /*
+    |--------------------------------------------------------------------------
+    | Orders
+    |--------------------------------------------------------------------------
+    |
+    | How many minutes a direct order holds stock while it waits for the vendor,
+    | how many hours a repeated request gets the first response again, and at how
+    | many available units the vendor dashboard lists a product as low on stock.
+    |
+    */
+
+    'reservation_minutes' => 30,
+
+    'idempotency_hours' => 24,
+
+    'low_stock_threshold' => 10,
+
 ];

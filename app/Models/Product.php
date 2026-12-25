@@ -102,6 +102,17 @@ class Product extends Model
     }
 
     /**
+     * At most this many units are left for new orders.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function lowOnStock(Builder $query, int $threshold): void
+    {
+        $query->where($this->qualifyColumn('stock_on_hand'), '<=', $this->heldQuantityQuery(plus: $threshold));
+    }
+
+    /**
      * Products a buyer company can order. ProductPolicy::view applies the same rule to one product.
      *
      * @param  Builder<static>  $query
@@ -113,6 +124,22 @@ class Product extends Model
             ->whereHas('vendor', fn (Builder $vendors) => $vendors
                 ->where('is_active', true)
                 ->where('currency', $company->currency));
+    }
+
+    /**
+     * Lock products before changing or promising their stock. Every caller locks in ID order, so
+     * two orders for the same products cannot deadlock.
+     *
+     * Not lockForUpdate(): inserting quote and order lines makes PostgreSQL take a key-share lock
+     * on each product in cart order, and FOR UPDATE conflicts with those.
+     *
+     * @param  Builder<static>  $query
+     * @param  list<int>  $productIds
+     */
+    #[Scope]
+    protected function lockedForStock(Builder $query, array $productIds): void
+    {
+        $query->whereKey($productIds)->orderBy('id')->lock('for no key update');
     }
 
     /**
@@ -133,10 +160,10 @@ class Product extends Model
     /**
      * @return Builder<StockReservation>
      */
-    private function heldQuantityQuery(): Builder
+    private function heldQuantityQuery(int $plus = 0): Builder
     {
         return StockReservation::query()
-            ->selectRaw('coalesce(sum(quantity - consumed_quantity), 0)')
+            ->selectRaw('coalesce(sum(quantity - consumed_quantity), 0) + ?', [$plus])
             ->whereColumn('stock_reservations.product_id', 'products.id')
             ->holdingStock();
     }

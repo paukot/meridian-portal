@@ -11,3 +11,5 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('quotes:expire')->everyMinute()->withoutOverlapping(10);
+Schedule::command('reservations:expire')->everyMinute()->withoutOverlapping(10);
+Schedule::command('idempotency:prune')->dailyAt('02:00');

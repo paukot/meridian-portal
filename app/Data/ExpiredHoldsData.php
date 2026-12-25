@@ -1,0 +1,13 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Data;
+
+readonly class ExpiredHoldsData
+{
+    public function __construct(
+        public int $reservations,
+        public int $orders,
+    ) {}
+}
