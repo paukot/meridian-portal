@@ -115,13 +115,13 @@ class CreateShipmentAction
         $products = Product::query()->lockedForStock($productIds)->get()->keyBy('id');
 
         foreach ($quantities as $itemId => $quantity) {
-            $item = $items->firstOrFail('id', $itemId);
+            $item = $items[$itemId];
             $reservation = StockReservation::query()->where('order_item_id', $itemId)->sole();
             $consumed = $reservation->consumed_quantity + $quantity;
 
             $shipment->items()->create(['order_item_id' => $itemId, 'quantity' => $quantity]);
             $item->update(['fulfilled_quantity' => $item->fulfilled_quantity + $quantity]);
-            $products->findOrFail($item->product_id)->decrement('stock_on_hand', $quantity);
+            $products[$item->product_id]->decrement('stock_on_hand', $quantity);
             $reservation->update([
                 'consumed_quantity' => $consumed,
                 'status' => $consumed === $reservation->quantity ? ReservationStatus::Consumed : $reservation->status,

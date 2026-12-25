@@ -41,7 +41,7 @@ class ReserveStockAction
         $shortages = [];
 
         foreach ($quantities as $productId => $quantity) {
-            $product = $products->findOrFail($productId);
+            $product = $products[$productId];
             $available = max(0, $product->stock_on_hand - (int) $held->get($productId, 0));
 
             if ($quantity > $available) {
