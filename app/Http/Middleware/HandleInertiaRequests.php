@@ -7,6 +7,7 @@ namespace App\Http\Middleware;
 use App\Enums\DemoPersona;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -34,6 +35,9 @@ class HandleInertiaRequests extends Middleware
                 'warning' => $request->session()->get('warning'),
                 'shortages' => $request->session()->get('error_details.shortages', []),
             ],
+            'notifications' => fn (): array => ['unreadCount' => $request->user()?->unreadNotifications()->count() ?? 0],
+            // Only loaded when the bell opens.
+            'latestNotifications' => Inertia::optional(fn (): array => $this->latestNotifications($request->user())),
             'demo' => fn (): array => $this->demo(),
         ];
     }
@@ -57,6 +61,16 @@ class HandleInertiaRequests extends Middleware
             'company' => $user->company?->only(['id', 'name', 'currency']),
             'vendor' => $user->vendor?->only(['id', 'name', 'currency']),
         ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function latestNotifications(?User $user): array
+    {
+        $notifications = $user?->notifications()->limit(5)->get()->map(User::presentNotification(...))->all();
+
+        return array_values($notifications ?? []);
     }
 
     /**

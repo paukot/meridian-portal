@@ -103,7 +103,8 @@ class OrderController extends Controller
                     'reservation_status' => $item->stockReservation?->status,
                 ]),
                 'invoice' => $order->invoice === null ? null : [
-                    ...$order->invoice->only(['invoice_number', 'status', 'total_cents']),
+                    ...$order->invoice->only(['id', 'invoice_number', 'status', 'total_cents']),
+                    'has_pdf' => $order->invoice->pdf_path !== null,
                     'due_at' => $order->invoice->due_at?->toIso8601String(),
                 ],
                 'shipments' => $order->shipments->sortBy('id')->values()->map(fn (Shipment $shipment): array => [

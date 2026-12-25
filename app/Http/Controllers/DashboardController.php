@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Enums\InvoiceStatus;
 use App\Enums\OrderStatus;
 use App\Enums\QuoteStatus;
 use App\Enums\UserRole;
+use App\Models\AuditLog;
 use App\Models\Company;
+use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Quote;
@@ -28,6 +31,7 @@ class DashboardController extends Controller
             'credit' => $user->company === null ? null : $creditExposure->forCompany($user->company)->toArray(),
             'quoteCounts' => $this->quoteCounts($user),
             'orderCounts' => $this->orderCounts($user),
+            'invoiceCounts' => $user->company_id === null ? null : $this->invoiceCounts($user),
             'awaitingOrders' => $user->vendor_id === null ? null : $this->awaitingOrders($user),
             'lowStock' => $user->vendor_id === null ? null : $this->lowStock($user->vendor_id),
             'activeTotals' => $user->role === UserRole::FinanceAdmin ? [
@@ -35,6 +39,9 @@ class DashboardController extends Controller
                 'companies' => Company::query()->where('is_active', true)->count(),
                 'users' => User::query()->where('is_active', true)->count(),
             ] : null,
+            'billing' => $user->role === UserRole::FinanceAdmin ? $this->billing() : null,
+            'nearCreditLimit' => $user->role === UserRole::FinanceAdmin ? $this->nearCreditLimit($creditExposure) : null,
+            'recentEvents' => $user->role === UserRole::FinanceAdmin ? $this->recentEvents() : null,
         ]);
     }
 
@@ -82,6 +89,91 @@ class DashboardController extends Controller
         }
 
         return $counts;
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function invoiceCounts(User $user): array
+    {
+        $counts = [];
+
+        foreach ([InvoiceStatus::Issued, InvoiceStatus::Overdue] as $status) {
+            $counts[$status->value] = Invoice::query()->visibleTo($user)->where('status', $status)->count();
+        }
+
+        return $counts;
+    }
+
+    /**
+     * Totals of issued invoices. Currencies are never added together.
+     *
+     * @return list<array{currency: string, billed_cents: int, overdue_cents: int}>
+     */
+    private function billing(): array
+    {
+        $billed = $this->invoicedCents([InvoiceStatus::Issued, InvoiceStatus::Overdue, InvoiceStatus::Paid]);
+        $overdue = $this->invoicedCents([InvoiceStatus::Overdue]);
+
+        return array_map(fn (string $currency): array => [
+            'currency' => $currency,
+            'billed_cents' => $billed[$currency],
+            'overdue_cents' => $overdue[$currency] ?? 0,
+        ], array_keys($billed));
+    }
+
+    /**
+     * @param  list<InvoiceStatus>  $statuses
+     * @return array<string, int> Keyed by currency.
+     */
+    private function invoicedCents(array $statuses): array
+    {
+        $totals = Invoice::query()
+            ->whereIn('status', $statuses)
+            ->groupBy('currency')
+            ->orderBy('currency')
+            ->selectRaw('currency, SUM(total_cents) AS cents')
+            ->pluck('cents', 'currency');
+
+        return array_map(intval(...), $totals->all());
+    }
+
+    /**
+     * Active companies that used most of their credit, the fullest first.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function nearCreditLimit(CreditExposureCalculator $creditExposure): array
+    {
+        $companies = Company::query()->where('is_active', true)->where('credit_limit_cents', '>', 0)->orderBy('name')->get();
+        $exposures = $creditExposure->forCompanies($companies);
+        $usedPercent = fn (Company $company): float => $exposures[$company->id]->exposureCents * 100 / $company->credit_limit_cents;
+
+        $rows = $companies
+            ->filter(fn (Company $company): bool => $usedPercent($company) >= config()->integer('meridian.credit_warning_percent'))
+            ->sortByDesc($usedPercent)
+            ->take(10)
+            ->map(fn (Company $company): array => [
+                ...$company->only(['id', 'name', 'currency', 'credit_limit_cents']),
+                'exposure_cents' => $exposures[$company->id]->exposureCents,
+            ]);
+
+        return array_values($rows->all());
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function recentEvents(): array
+    {
+        $events = AuditLog::query()->with('actor')->orderByDesc('id')->limit(8)->get()
+            ->map(fn (AuditLog $log): array => [
+                ...$log->only(['id', 'event', 'auditable_type', 'auditable_id']),
+                'actor' => $log->actor?->name,
+                'created_at' => $log->created_at?->toIso8601String(),
+            ]);
+
+        return array_values($events->all());
     }
 
     /**
