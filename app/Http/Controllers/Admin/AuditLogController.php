@@ -22,7 +22,7 @@ class AuditLogController extends Controller
         $filters = $request->validated();
 
         return Inertia::render('Admin/AuditLogs/Index', [
-            'logs' => AuditLog::query()
+            'logs' => fn () => AuditLog::query()
                 ->with('actor')
                 ->when($filters['event'] ?? null, fn (Builder $query, string $event) => $query->where('event', $event))
                 ->when($filters['auditable_type'] ?? null, fn (Builder $query, string $type) => $query->where('auditable_type', $type))
@@ -47,9 +47,9 @@ class AuditLogController extends Controller
                 'from' => $filters['from'] ?? null,
                 'to' => $filters['to'] ?? null,
             ],
-            'events' => AuditLog::query()->distinct()->orderBy('event')->pluck('event'),
+            'events' => fn () => AuditLog::query()->distinct()->orderBy('event')->pluck('event'),
             'types' => array_keys(Relation::morphMap()),
-            'actors' => User::query()
+            'actors' => fn () => User::query()
                 ->whereIn('id', AuditLog::query()->select('actor_id')->whereNotNull('actor_id'))
                 ->orderBy('name')
                 ->get(['id', 'name', 'email']),

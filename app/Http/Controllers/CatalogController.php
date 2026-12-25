@@ -13,6 +13,7 @@ use App\Models\Vendor;
 use App\Models\VolumeTier;
 use App\Services\PricingResolver;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -29,25 +30,29 @@ class CatalogController extends Controller
         $search = $request->string('search')->trim()->toString();
         $isInStockOnly = $request->boolean('in_stock');
 
-        $products = Product::query()
-            ->with(['vendor', 'volumeTiers'])
-            ->select('products.*')
-            ->withHeldQuantity()
-            ->when($company, fn (Builder $query, Company $company) => $query->inCatalogOf($company))
-            ->when($user->vendor_id, fn (Builder $query, int $ownVendorId) => $query->forVendor($ownVendorId))
-            ->when($vendorId, fn (Builder $query, int $vendorId) => $query->forVendor($vendorId))
-            ->when($search !== '', fn (Builder $query) => $query->search($search))
-            ->when($isInStockOnly, fn (Builder $query) => $query->inStock())
-            ->orderBy('sku')
-            ->orderBy('id')
-            ->paginate(25)
-            ->withQueryString();
+        $products = function () use ($company, $user, $vendorId, $search, $isInStockOnly, $pricingResolver): LengthAwarePaginator {
+            $products = Product::query()
+                ->with(['vendor', 'volumeTiers'])
+                ->select('products.*')
+                ->withHeldQuantity()
+                ->when($company, fn (Builder $query, Company $company) => $query->inCatalogOf($company))
+                ->when($user->vendor_id, fn (Builder $query, int $ownVendorId) => $query->forVendor($ownVendorId))
+                ->when($vendorId, fn (Builder $query, int $vendorId) => $query->forVendor($vendorId))
+                ->when($search !== '', fn (Builder $query) => $query->search($search))
+                ->when($isInStockOnly, fn (Builder $query) => $query->inStock())
+                ->orderBy('sku')
+                ->orderBy('id')
+                ->paginate(25)
+                ->withQueryString();
 
-        $priceBreaks = $company === null ? [] : $pricingResolver->priceBreaks($company, $products->getCollection()->toBase());
+            $priceBreaks = $company === null ? [] : $pricingResolver->priceBreaks($company, $products->getCollection()->toBase());
+
+            return $products->through(fn (Product $product): array => $this->row($product, $priceBreaks[$product->id] ?? null));
+        };
 
         return Inertia::render('Catalog/Index', [
-            'products' => $products->through(fn (Product $product): array => $this->row($product, $priceBreaks[$product->id] ?? null)),
-            'vendors' => $this->vendorOptions($user),
+            'products' => $products,
+            'vendors' => fn (): ?array => $this->vendorOptions($user),
             'filters' => ['vendor_id' => $vendorId, 'search' => $search, 'in_stock' => $isInStockOnly],
         ]);
     }

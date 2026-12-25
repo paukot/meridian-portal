@@ -28,20 +28,20 @@ class DashboardController extends Controller
         return Inertia::render('Dashboard/Index', [
             'company' => $user->company?->only(['name', 'currency', 'credit_limit_cents', 'auto_approve_within_credit']),
             'vendor' => $user->vendor?->only(['name', 'currency', 'default_tax_rate_bps', 'default_payment_terms_days']),
-            'credit' => $user->company === null ? null : $creditExposure->forCompany($user->company)->toArray(),
-            'quoteCounts' => $this->quoteCounts($user),
-            'orderCounts' => $this->orderCounts($user),
-            'invoiceCounts' => $user->company_id === null ? null : $this->invoiceCounts($user),
-            'awaitingOrders' => $user->vendor_id === null ? null : $this->awaitingOrders($user),
-            'lowStock' => $user->vendor_id === null ? null : $this->lowStock($user->vendor_id),
-            'activeTotals' => $user->role === UserRole::FinanceAdmin ? [
+            'credit' => fn (): ?array => $user->company === null ? null : $creditExposure->forCompany($user->company)->toArray(),
+            'quoteCounts' => fn (): ?array => $this->quoteCounts($user),
+            'orderCounts' => fn (): ?array => $this->orderCounts($user),
+            'invoiceCounts' => fn (): ?array => $user->company_id === null ? null : $this->invoiceCounts($user),
+            'awaitingOrders' => fn (): ?array => $user->vendor_id === null ? null : $this->awaitingOrders($user),
+            'lowStock' => fn (): ?array => $user->vendor_id === null ? null : $this->lowStock($user->vendor_id),
+            'activeTotals' => fn (): ?array => $user->role === UserRole::FinanceAdmin ? [
                 'vendors' => Vendor::query()->where('is_active', true)->count(),
                 'companies' => Company::query()->where('is_active', true)->count(),
                 'users' => User::query()->where('is_active', true)->count(),
             ] : null,
-            'billing' => $user->role === UserRole::FinanceAdmin ? $this->billing() : null,
-            'nearCreditLimit' => $user->role === UserRole::FinanceAdmin ? $this->nearCreditLimit($creditExposure) : null,
-            'recentEvents' => $user->role === UserRole::FinanceAdmin ? $this->recentEvents() : null,
+            'billing' => fn (): ?array => $user->role === UserRole::FinanceAdmin ? $this->billing() : null,
+            'nearCreditLimit' => fn (): ?array => $user->role === UserRole::FinanceAdmin ? $this->nearCreditLimit($creditExposure) : null,
+            'recentEvents' => fn (): ?array => $user->role === UserRole::FinanceAdmin ? $this->recentEvents() : null,
         ]);
     }
 
